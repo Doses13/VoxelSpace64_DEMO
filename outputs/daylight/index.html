@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Archipelago · Color studies</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1520px;padding:2.5vh min(3vw,38px);font:15px/1.4 system-ui,sans-serif;background:#10151f;color:#f6f1df}
+header,footer,nav,.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+h1{font-size:clamp(20px,2vw,31px);margin:0;font-weight:540;letter-spacing:-.04em}
+small,footer{color:#afbbc5;font-size:13px}
+small{letter-spacing:.16em;font-size:11px;text-transform:uppercase}
+a{color:#ffbc88;text-underline-offset:4px}
+button,select,label{color:inherit;background:#1d2634;border-radius:5px;padding:9px 13px;font:inherit;cursor:pointer;border:1px solid #384057}
+button[aria-pressed=true]{color:#17111d;background:#ffba86;border-color:#ffba86}
+button:hover,select:hover,label:hover{border-color:#ffba86}
+label{display:flex;align-items:center;gap:8px}
+input{accent-color:#ffba86;width:17px;height:17px;margin:0}
+label:has(:disabled){opacity:.52;cursor:default}
+figure{margin:2vh auto 1.5vh;width:min(100%,129vh,1440px)}
+img{width:100%;image-rendering:pixelated;display:block;aspect-ratio:16/9;background:#182436}
+figcaption{margin-top:12px;color:#c3cbd2}
+.row{margin:2.1vh 0}
+nav{gap:6px}
+footer{padding-top:12px;border-top:1px solid #344050}
+@media(max-width:800px){nav{justify-content:start}body{font-size:13px}button,select,label{padding:8px}}
+</style>
+<header>
+<div><small>VoxelSpace64 &nbsp; / &nbsp; Archipelago</small><h1>Color studies</h1></div>
+<nav aria-label="Lighting study">
+<button>Dawn</button><button>Noon</button><button>Sunset</button><button>Night</button>
+</nav>
+</header>
+<figure>
+<img src="Sunset-0.png" alt="Sunset on the palm beach" width="1440" style="height:auto">
+<figcaption class="row"><span id="scene"></span><a id="file" href="Sunset-0.png">Open full resolution ↗</a></figcaption>
+<div class="row">
+<select aria-label="Display palette">
+<option>24-bit · RGB 888</option><option>16-bit · RGB 565</option>
+<option>12-bit · RGB 444</option><option>8-bit · RGB 332</option>
+<option>Lagoon · 32 colors</option><option>Ember · 32 colors</option>
+</select>
+<label><input type="checkbox"> Ordered dithering</label>
+<a href="Island-day.mp4">Watch a day on the islands ↗</a>
+</div>
+<footer>
+<span>← → change view &nbsp; · &nbsp; 1–6 select palette &nbsp; · &nbsp; D toggles dithering</span>
+<span>1440 × 810 &nbsp; / &nbsp; In-engine captures</span>
+</footer>
+</figure>
+<script>
+const buttons=Array.from(document.querySelectorAll('button'));
+const details=['06:27 · Offshore · Columns','12:00 · Reef approach · Splats','17:47 · Palm beach · Columns','19:24 · Palm strand · Splats'];
+const select=document.querySelector('select'),check=document.querySelector('input'),photo=document.querySelector('img');
+let view=2;
+function show(){
+ const index=select.selectedIndex;
+ check.disabled=!index;
+ const id=index ? 2*index-1+Number(check.checked) : 0;
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(view===i)));
+ const name=buttons[view].textContent+'-'+id+'.png';
+ document.querySelector('#scene').textContent=details[view];
+ document.querySelector('#file').href=name;
+ photo.alt=details[view]+' · '+select.options[index].textContent;
+ photo.src=name;
+}
+buttons.forEach((b,i)=>b.onclick=()=>{view=i;show()});
+select.onchange=check.onchange=show;
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.target===select)return;
+ if(e.key==='ArrowLeft')view=(view+3)%4;
+ else if(e.key==='ArrowRight')view=(view+1)%4;
+ else if(/^[1-6]$/.test(e.key))select.selectedIndex=Number(e.key)-1;
+ else if(e.key.toLowerCase()==='d'&&!check.disabled)check.checked=!check.checked;
+ else return;
+ e.preventDefault();show();
+});
+show();
+</script>
+</html>

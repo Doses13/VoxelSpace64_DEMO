@@ -1,0 +1,4 @@
+2050 2050
+seed=12345, interior origin=(-65536,-65536)m, spacing=64m, 1-texel border
+largest land span=19456m, largest lake span=3264m, peak=1944.27m
+lake probe=-42432,20800m, water=261.788m

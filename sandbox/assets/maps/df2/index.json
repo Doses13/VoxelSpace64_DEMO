@@ -1,0 +1,200 @@
+[
+  {
+    "id": "dfd1",
+    "display_name": "Green One",
+    "height": "dfd1/height.png",
+    "color": "dfd1/color.png",
+    "metadata": "dfd1/metadata.json",
+    "detail_selection": "dfd1/detail_selection.png",
+    "detail_color": "dfd1/detail_color_atlas.png",
+    "detail_height": "dfd1/detail_height_atlas.png",
+    "detail_alpha": "dfd1/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dfd2",
+    "display_name": "Desert Two",
+    "height": "dfd2/height.png",
+    "color": "dfd2/color.png",
+    "metadata": "dfd2/metadata.json",
+    "detail_selection": "dfd2/detail_selection.png",
+    "detail_color": "dfd2/detail_color_atlas.png",
+    "detail_height": "dfd2/detail_height_atlas.png",
+    "detail_alpha": "dfd2/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dfdg1",
+    "display_name": "The Swamp",
+    "height": "dfdg1/height.png",
+    "color": "dfdg1/color.png",
+    "metadata": "dfdg1/metadata.json",
+    "detail_selection": "dfdg1/detail_selection.png",
+    "detail_color": "dfdg1/detail_color_atlas.png",
+    "detail_height": "dfdg1/detail_height_atlas.png",
+    "detail_alpha": "dfdg1/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dfdg2",
+    "display_name": "Green One",
+    "height": "dfdg2/height.png",
+    "color": "dfdg2/color.png",
+    "metadata": "dfdg2/metadata.json",
+    "detail_selection": "dfdg2/detail_selection.png",
+    "detail_color": "dfdg2/detail_color_atlas.png",
+    "detail_height": "dfdg2/detail_height_atlas.png",
+    "detail_alpha": "dfdg2/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dfds1",
+    "display_name": "Green One",
+    "height": "dfds1/height.png",
+    "color": "dfds1/color.png",
+    "metadata": "dfds1/metadata.json",
+    "detail_selection": "dfds1/detail_selection.png",
+    "detail_color": "dfds1/detail_color_atlas.png",
+    "detail_height": "dfds1/detail_height_atlas.png",
+    "detail_alpha": "dfds1/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dfg1",
+    "display_name": "Green One",
+    "height": "dfg1/height.png",
+    "color": "dfg1/color.png",
+    "metadata": "dfg1/metadata.json",
+    "detail_selection": "dfg1/detail_selection.png",
+    "detail_color": "dfg1/detail_color_atlas.png",
+    "detail_height": "dfg1/detail_height_atlas.png",
+    "detail_alpha": "dfg1/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dfg2",
+    "display_name": "Green One",
+    "height": "dfg2/height.png",
+    "color": "dfg2/color.png",
+    "metadata": "dfg2/metadata.json",
+    "detail_selection": "dfg2/detail_selection.png",
+    "detail_color": "dfg2/detail_color_atlas.png",
+    "detail_height": "dfg2/detail_height_atlas.png",
+    "detail_alpha": "dfg2/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dfg3",
+    "display_name": "Green One",
+    "height": "dfg3/height.png",
+    "color": "dfg3/color.png",
+    "metadata": "dfg3/metadata.json",
+    "detail_selection": "dfg3/detail_selection.png",
+    "detail_color": "dfg3/detail_color_atlas.png",
+    "detail_height": "dfg3/detail_height_atlas.png",
+    "detail_alpha": "dfg3/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dfg4",
+    "display_name": "Green One",
+    "height": "dfg4/height.png",
+    "color": "dfg4/color.png",
+    "metadata": "dfg4/metadata.json",
+    "detail_selection": "dfg4/detail_selection.png",
+    "detail_color": "dfg4/detail_color_atlas.png",
+    "detail_height": "dfg4/detail_height_atlas.png",
+    "detail_alpha": "dfg4/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dfg5",
+    "display_name": "Green One",
+    "height": "dfg5/height.png",
+    "color": "dfg5/color.png",
+    "metadata": "dfg5/metadata.json",
+    "detail_selection": "dfg5/detail_selection.png",
+    "detail_color": "dfg5/detail_color_atlas.png",
+    "detail_height": "dfg5/detail_height_atlas.png",
+    "detail_alpha": "dfg5/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dfgs1",
+    "display_name": "Test Terrain",
+    "height": "dfgs1/height.png",
+    "color": "dfgs1/color.png",
+    "metadata": "dfgs1/metadata.json",
+    "detail_selection": "dfgs1/detail_selection.png",
+    "detail_color": "dfgs1/detail_color_atlas.png",
+    "detail_height": "dfgs1/detail_height_atlas.png",
+    "detail_alpha": "dfgs1/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dfs1",
+    "display_name": "Green One",
+    "height": "dfs1/height.png",
+    "color": "dfs1/color.png",
+    "metadata": "dfs1/metadata.json",
+    "detail_selection": "dfs1/detail_selection.png",
+    "detail_color": "dfs1/detail_color_atlas.png",
+    "detail_height": "dfs1/detail_height_atlas.png",
+    "detail_alpha": "dfs1/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dmd3",
+    "display_name": "Desert Two",
+    "height": "dmd3/height.png",
+    "color": "dmd3/color.png",
+    "metadata": "dmd3/metadata.json",
+    "detail_selection": "dmd3/detail_selection.png",
+    "detail_color": "dmd3/detail_color_atlas.png",
+    "detail_height": "dmd3/detail_height_atlas.png",
+    "detail_alpha": "dmd3/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dmdg3",
+    "display_name": "Green One",
+    "height": "dmdg3/height.png",
+    "color": "dmdg3/color.png",
+    "metadata": "dmdg3/metadata.json",
+    "detail_selection": "dmdg3/detail_selection.png",
+    "detail_color": "dmdg3/detail_color_atlas.png",
+    "detail_height": "dmdg3/detail_height_atlas.png",
+    "detail_alpha": "dmdg3/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dmds2",
+    "display_name": "Green One",
+    "height": "dmds2/height.png",
+    "color": "dmds2/color.png",
+    "metadata": "dmds2/metadata.json",
+    "detail_selection": "dmds2/detail_selection.png",
+    "detail_color": "dmds2/detail_color_atlas.png",
+    "detail_height": "dmds2/detail_height_atlas.png",
+    "detail_alpha": "dmds2/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dmg6",
+    "display_name": "Green One",
+    "height": "dmg6/height.png",
+    "color": "dmg6/color.png",
+    "metadata": "dmg6/metadata.json",
+    "detail_selection": "dmg6/detail_selection.png",
+    "detail_color": "dmg6/detail_color_atlas.png",
+    "detail_height": "dmg6/detail_height_atlas.png",
+    "detail_alpha": "dmg6/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dmgs2",
+    "display_name": "Test Terrain",
+    "height": "dmgs2/height.png",
+    "color": "dmgs2/color.png",
+    "metadata": "dmgs2/metadata.json",
+    "detail_selection": "dmgs2/detail_selection.png",
+    "detail_color": "dmgs2/detail_color_atlas.png",
+    "detail_height": "dmgs2/detail_height_atlas.png",
+    "detail_alpha": "dmgs2/detail_alpha_atlas.png"
+  },
+  {
+    "id": "dms2",
+    "display_name": "Green One",
+    "height": "dms2/height.png",
+    "color": "dms2/color.png",
+    "metadata": "dms2/metadata.json",
+    "detail_selection": "dms2/detail_selection.png",
+    "detail_color": "dms2/detail_color_atlas.png",
+    "detail_height": "dms2/detail_height_atlas.png",
+    "detail_alpha": "dms2/detail_alpha_atlas.png"
+  }
+]

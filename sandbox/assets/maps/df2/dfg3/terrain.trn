@@ -1,0 +1,21 @@
+terrain_name     "Green One"
+terrain_creator  "Jason Tull"
+
+color_map         dfg3_c
+elev_map          dfg3_d
+detail_map        dfg3_m
+detail_color      dfg3_cm
+detail_elev       dfg3_dm
+char_data         dfg3_cm
+sky_map           clouds01
+sky_palette       skygrd01
+sky_height        1236
+horizon           1
+
+water_map         ripple1
+water_height      0
+
+filter            128, 128, 128
+gamma             128
+saturation        128
+sun_slope         70

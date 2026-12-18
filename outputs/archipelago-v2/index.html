@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Archipelago · VoxelSpace64</title>
+<style>
+* { box-sizing:border-box }
+body { background:#0b191c; color:#f2f1db; font:16px/1.4 system-ui,sans-serif; margin:auto; max-width:1730px; padding:2vh 3vw }
+header,nav,footer { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+h1 { font-size:clamp(21px,3vw,36px); font-weight:500; letter-spacing:-.025em; margin:2px 0 0 }
+small,footer { font-size:13px; color:#b8ccc6 }
+small { font-weight:600; letter-spacing:.15em; text-transform:uppercase }
+select,button,a { color:inherit; background:#183337; padding:9px 14px; font:inherit; cursor:pointer; border:1px solid #305253; border-radius:4px; text-decoration:none }
+button:hover,a:hover,select:hover { background:#265052 }
+figure { margin:2vh auto; position:relative; width:min(100%,131vh,1600px); aspect-ratio:16/9; background:#122d32; --split:50% }
+img,figure input { width:100%; height:100%; position:absolute; inset:0; margin:0; image-rendering:pixelated }
+#left { clip-path:inset(0 calc(100% - var(--split)) 0 0) }
+figure input { opacity:0; cursor:ew-resize }
+figure:focus-within { outline:2px solid #efb66c; outline-offset:3px }
+i { position:absolute; top:0; bottom:0; left:var(--split); width:2px; background:#fffceb; transform:translateX(-50%); pointer-events:none }
+i::after { content:"↔"; position:absolute; top:50%; transform:translate(-45%,-50%); background:#0b191c; border:2px solid #fffceb; border-radius:50%; padding:3px 8px; font:20px/1.25 system-ui }
+output { font-variant-numeric:tabular-nums; color:#8bd8c7 }
+</style>
+<header>
+<div><small>VoxelSpace64 &nbsp; / &nbsp; 12345</small><h1>Archipelago</h1></div>
+<nav aria-label="Camera">
+<output id="pos"></output>
+<button id="prev" aria-label="Previous camera">←</button>
+<select id="views" aria-label="Camera position"></select>
+<button id="next" aria-label="Next camera">→</button>
+</nav>
+</header>
+<figure>
+<img id="right" alt="Columns">
+<img id="left" alt="Splats">
+<i></i>
+<input type="range" min="0" max="100" value="50" aria-label="Percentage of view in splat mode">
+</figure>
+<footer>
+<nav aria-label="Renderer">
+<button data-value="100">Splats</button>
+<button data-value="50">Split</button>
+<button data-value="0">Columns</button>
+</nav>
+<span>Drag across the image to compare. Use A and D to travel.</span>
+<a href="Palm-strand.mp4">Watch the palms in motion ↗</a>
+</footer>
+<script>
+const names=['Palm strand','Reef approach','Lowland forest','Lake margin','Dry headland','Mangrove inlet','Ravine','Cloud forest','High peaks','Lake overlook'];
+const viewer=document.querySelector('figure'),slider=viewer.querySelector('input'),select=document.querySelector('select');
+names.forEach((n,i)=>select.add(new Option((i?'F4 · ':'F3 · ')+n,i)));
+function view(n) {
+  const i=(n+names.length)%names.length, file=names[i].replace(' ','-');
+  select.selectedIndex=i;
+  document.querySelector('output').value=String(i+1).padStart(2,'0')+' / 10';
+  document.querySelector('#left').src=file+'-splats.png';
+  document.querySelector('#right').src=file+'-columns.png';
+}
+function split(n) {
+  slider.value=n;
+  viewer.style.setProperty('--split',slider.value+'%');
+  viewer.querySelector('i').hidden=+n===0||+n===100;
+}
+document.querySelectorAll('[data-value]').forEach(b=>b.onclick=()=>split(b.dataset.value));
+slider.oninput=()=>split(slider.value);
+select.onchange=()=>view(select.selectedIndex);
+document.querySelector('#prev').onclick=()=>view(select.selectedIndex-1);
+document.querySelector('#next').onclick=()=>view(select.selectedIndex+1);
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.target===select)return;
+  if(e.key.toLowerCase()==='a')view(select.selectedIndex-1);
+  if(e.key.toLowerCase()==='d')view(select.selectedIndex+1);
+});
+view(1);
+</script>
+</html>

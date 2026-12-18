@@ -1,0 +1,9 @@
+view,mode,changed_pixels_pct,rgb_mean_absolute_error_255,silhouette_changed_pct
+overview,cooperative8,0.0,0.0,0.0
+overview,optimized8,0.0,0.0,0.0
+standing,cooperative8,0.0,0.0,0.0
+standing,optimized8,0.0,0.0,0.0
+moving,cooperative8,0.0,0.0,0.0
+moving,optimized8,0.0,0.0,0.0
+downward,cooperative8,0.0,0.0,0.0
+downward,optimized8,0.0,0.0,0.0

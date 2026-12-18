@@ -1,0 +1,6 @@
+scene,before_gpu_median_ms,before_gpu_p95_ms,before_cpu_median_ms,after_gpu_median_ms,after_gpu_p95_ms,after_cpu_median_ms,gpu_median_change_pct
+strand,1.2667,1.5452,0.9059,1.3507,1.5043,1.0099,6.6
+reef,1.1489,1.3117,0.9026,1.1899,1.3414,0.9819,3.6
+headland,1.0496,1.4817,0.8699,1.025,1.1827,0.8731,-2.3
+waterline,0.9211,1.4848,0.8734,0.9779,1.1418,0.8731,6.2
+cruise,1.0752,1.5329,1.0726,1.108,1.5258,0.9714,3.1

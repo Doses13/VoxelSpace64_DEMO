@@ -1,0 +1,9 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="ezD3D12/ezD3D12.vcxproj" Id="7422a2f4-e42d-4ed3-94ca-08a9fac4fedf" />
+  <Project Path="sandbox/sandbox.vcxproj" Id="67719b7e-0c51-4852-99b7-56f693e937fd" />
+  <Project Path="VoxelSpace64/VoxelSpace64.vcxproj" Id="8b7c0f56-1d61-4af7-bbee-40d2357afa87" />
+</Solution>

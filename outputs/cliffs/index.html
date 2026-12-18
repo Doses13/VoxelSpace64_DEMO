@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoxelSpace64 · Coastal cliffs</title>
+<style>
+*{box-sizing:border-box}body{background:#0a171d;color:#edf5f3;font:15px/1.5 system-ui,sans-serif;margin:0}
+main{width:min(1280px,94%);margin:22px auto 46px}header,nav,.controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+h1,h2{margin:0;letter-spacing:-.035em;font-weight:620}h2{margin-top:24px}
+small{font:13px monospace;color:#a3c3cb;letter-spacing:.1em}
+button,select{font:inherit;background:#142e38;color:inherit;border:1px solid #36525c;border-radius:5px;padding:6px 12px;cursor:pointer}
+button[aria-pressed=true]{background:#fdbe87;color:#142128;border-color:transparent}button:hover,select:hover{border-color:#f6be8b}
+nav{margin:12px 0}#frame{width:100%;aspect-ratio:16/9;position:relative;--split:50%;background:#142128}
+img{width:100%;height:auto;display:block}#old{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#divider{position:absolute;inset:0 auto 0 var(--split);width:2px;background:white;box-shadow:0 0 6px #0009}
+#divider:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#123;font-size:22px;border-radius:100%;padding:1px 6px}
+input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+#frame:focus-within{outline:2px solid #fcbe87}
+p{color:#b0c9cf;margin:9px 0}a{color:#ffca99}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:9px 6px;border-bottom:1px solid #29414b}
+th{font-weight:500;color:#abbfc5}td:first-child,th:first-child{text-align:left}td:last-child{color:#ffca99}.table{overflow-x:auto}
+</style>
+<main>
+<header><h1>Coastal cliffs</h1><small>VOXELSPACE64 &nbsp; / &nbsp; COLUMNS &nbsp; / &nbsp; RGB 332</small></header>
+<nav>
+<div class="controls">
+<select aria-label="View" id="select">
+<option>Wave-cut headland</option><option>Sea arch</option><option>Needle lookout</option>
+<option>North ramparts</option><option>Last light</option><option>Cliff face</option></select>
+<button id="prev" aria-label="Previous view">←</button><button id="next" aria-label="Next view">→</button>
+</div>
+<div class="controls" id="modes"><button>Before</button><button>Split</button><button>After</button></div>
+</nav>
+<div id="frame">
+<img id="new" alt="Coast with overhangs" src="after0.png">
+<img id="old" alt="Original terrain" src="before0.png">
+<div id="divider"></div>
+<input id="slider" type="range" min="0" max="100" value="50" step=".1" aria-label="Original image width">
+</div>
+<p id="note"></p>
+<p>Use ← and → to change views. Choose Split and drag across the image to reveal the original on the left. The first four views follow the F4 tour. Captures use the same camera, clock, wind and waves in both builds.</p>
+<header><h2>GPU frame time</h2><a href="timings.csv">Download timings (CSV)</a></header>
+<p>RTX 3080 · 1920 × 1080 · Release x64 · 8-pixel columns · 100 km draw limit · VSync off</p>
+<div class="table"><table>
+<thead><tr><th>Benchmark</th><th>Before (ms)</th><th>After (ms)</th><th>Before p95</th><th>After p95</th><th>Median change</th></tr></thead>
+<tbody>
+<tr><td>Palm strand</td><td>1.267</td><td>1.351</td><td>1.545</td><td>1.504</td><td>+6.6%</td></tr>
+<tr><td>Reef flyover</td><td>1.149</td><td>1.190</td><td>1.312</td><td>1.341</td><td>+3.6%</td></tr>
+<tr><td>Headland</td><td>1.050</td><td>1.025</td><td>1.482</td><td>1.183</td><td>−2.3%</td></tr>
+<tr><td>Waterline</td><td>0.921</td><td>0.978</td><td>1.485</td><td>1.142</td><td>+6.2%</td></tr>
+<tr><td>Coastal cruise</td><td>1.075</td><td>1.108</td><td>1.533</td><td>1.526</td><td>+3.1%</td></tr>
+</tbody></table></div>
+<p>Five matched runs per build, each with 24 warm-up frames and 180 measured frames per view. The first four hold the camera steady. The cruise covers 59 m. GPU timestamps include the complete scene with moving water, cloud shadows and wind. The sun stays at 15:30. Each frame waits for GPU completion, so these timings measure rendering cost and exclude frame overlap. Background load varied during the runs.</p>
+</main>
+<script>
+const get=id=>document.getElementById(id), select=get('select'), slider=get('slider'),buttons=[...document.querySelectorAll('#modes button')];
+function split(){get('frame').style.setProperty('--split',slider.value+'%')}
+function mode(i){
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+ slider.hidden=get('divider').hidden=i!==1;
+ slider.value=[100,50,0][i];split()
+}
+function view(){
+ const i=select.selectedIndex;
+ get('old').src='before'+i+'.png';get('new').src='after'+i+'.png';
+ get('note').textContent=['09:00','15:30','14:00','09:00','17:20','09:00'][i]+'  ·  '+(i===1?'This camera was inside solid terrain in the old build. The opening now leads to the ocean.':'1280 × 720 GPU capture');
+}
+buttons.forEach((b,i)=>b.onclick=()=>mode(i));
+get('next').onclick=()=>{select.selectedIndex=(select.selectedIndex+1)%6;view()};
+get('prev').onclick=()=>{select.selectedIndex=(select.selectedIndex+5)%6;view()};
+document.onkeydown=e=>{
+ if(e.target===slider||e.target===select)return;
+ if(e.key==='ArrowRight')get('next').click();
+ if(e.key==='ArrowLeft')get('prev').click();
+};
+select.onchange=view;slider.oninput=split;mode(2);view()
+</script></html>

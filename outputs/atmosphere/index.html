@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Island light · VoxelSpace64</title>
+<style>
+* { box-sizing:border-box }
+body { background:#0b191c; color:#f2f1db; font:16px/1.4 system-ui,sans-serif; margin:auto; max-width:1730px; padding:2vh 3vw }
+header,nav,footer { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+h1 { font-size:clamp(21px,3vw,36px); font-weight:500; letter-spacing:-.025em; margin:2px 0 0 }
+small,footer { font-size:13px; color:#b8ccc6 }
+small { font-weight:600; letter-spacing:.15em; text-transform:uppercase }
+select,button,a { color:inherit; background:#183337; padding:9px 14px; font:inherit; cursor:pointer; border:1px solid #305253; border-radius:4px; text-decoration:none }
+button:hover,a:hover,select:hover { background:#265052 }
+figure { margin:2vh auto; position:relative; width:min(100%,131vh,1600px); aspect-ratio:16/9; background:#122d32; --split:33% }
+img,figure input { width:100%; height:100%; position:absolute; inset:0; margin:0; image-rendering:pixelated }
+#left { clip-path:inset(0 calc(100% - var(--split)) 0 0) }
+figure input { opacity:0; cursor:ew-resize }
+figure:focus-within { outline:2px solid #efb66c; outline-offset:3px }
+i { position:absolute; top:0; bottom:0; left:var(--split); width:2px; background:#fffceb; transform:translateX(-50%); pointer-events:none }
+i::after { content:"↔"; position:absolute; top:50%; transform:translate(-45%,-50%); background:#0b191c; border:2px solid #fffceb; border-radius:50%; padding:3px 8px; font:20px/1.25 system-ui }
+output { font-variant-numeric:tabular-nums; color:#8bd8c7 }
+</style>
+<header>
+<div><small>VoxelSpace64 &nbsp; / &nbsp; 12345</small><h1>Island light</h1></div>
+<nav aria-label="Camera">
+<select id="mode" aria-label="Renderer"><option value="columns">Columns</option><option value="splats">Splats</option></select>
+<output id="pos"></output>
+<button id="prev" aria-label="Previous camera">←</button>
+<select id="views" aria-label="Camera position"></select>
+<button id="next" aria-label="Next camera">→</button>
+</nav>
+</header>
+<figure>
+<img id="right" alt="With atmospheric lighting">
+<img id="left" alt="Lighting disabled">
+<i></i>
+<input type="range" min="0" max="100" value="33" aria-label="Percentage of view without atmosphere">
+</figure>
+<footer>
+<nav aria-label="Comparison">
+<button data-value="100">Before</button>
+<button data-value="50">Split</button>
+<button data-value="0">After</button>
+</nav>
+<span>Drag to compare. A and D change views. F2 switches renderers.</span>
+<a href="Archipelago.mp4">Watch the islands in motion ↗</a>
+</footer>
+<script>
+const names=['Offshore','Palm shadows','Lake reflections','Sand spit','Far shore','Reef approach','Palm strand','Lake overlook'];
+const viewer=document.querySelector('figure'),slider=viewer.querySelector('input'),select=document.querySelector('#views'),mode=document.querySelector('#mode');
+names.forEach((n,i)=>select.add(new Option((i===6?'F3 · ':'F4 · ')+n,i)));
+function view(n) {
+  const i=(n+names.length)%names.length, file=names[i].replace(' ','-')+'-'+mode.value;
+  select.selectedIndex=i;
+  document.querySelector('output').value=String(i+1).padStart(2,'0')+' / 08';
+  document.querySelector('#left').src=file+'-before.png';
+  document.querySelector('#right').src=file+'.png';
+}
+function split(n) {
+  slider.value=n;
+  viewer.style.setProperty('--split',slider.value+'%');
+  viewer.querySelector('i').hidden=+n===0||+n===100;
+}
+document.querySelectorAll('[data-value]').forEach(b=>b.onclick=()=>split(b.dataset.value));
+slider.oninput=()=>split(slider.value);
+mode.onchange=select.onchange=()=>view(select.selectedIndex);
+document.querySelector('#prev').onclick=()=>view(select.selectedIndex-1);
+document.querySelector('#next').onclick=()=>view(select.selectedIndex+1);
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.target===select||e.target===mode)return;
+  if(e.key==='F2'){e.preventDefault();mode.selectedIndex=1-mode.selectedIndex;mode.onchange();}
+  if(e.key.toLowerCase()==='a')view(select.selectedIndex-1);
+  if(e.key.toLowerCase()==='d')view(select.selectedIndex+1);
+});
+view(0);
+</script>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoxelSpace64 · Island palette study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c161b;color:#edf3f1;font:15px system-ui,sans-serif}
+main{max-width:1320px;margin:auto;padding:22px 20px}header,nav,footer,.group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,nav,footer{justify-content:space-between}h1{font-size:clamp(20px,3vw,30px);margin:0;letter-spacing:-.04em}
+small,footer,p{color:#b0c4c9}small{font:13px monospace;letter-spacing:.08em}
+nav{margin:18px 0 12px}button,select{font:inherit;cursor:pointer;color:inherit;background:#162a32;border:1px solid #34515c;padding:8px 12px;border-radius:6px}
+button[aria-pressed=true]{background:#ffbb80;border-color:#ffbb80;color:#191d20}button:hover,select:hover{border-color:#ffbb80}
+button:focus-visible,select:focus-visible{outline:2px solid #89dfec;outline-offset:2px}
+#viewport{overflow:auto;background:black}#stage{position:relative;aspect-ratio:16/9;isolation:isolate;--split:50%}
+#stage.native{width:1280px;image-rendering:pixelated}img{display:block;width:100%;height:auto}
+#left{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#seam{position:absolute;top:0;bottom:0;left:var(--split);width:2px;background:white;box-shadow:0 0 6px #0009}
+#seam:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:black;font-size:20px;border-radius:100%;padding:3px 7px}
+#slider{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+#stage:focus-within{outline:3px solid #ffbb80;outline-offset:-3px} [hidden]{display:none!important}
+footer{margin-top:12px;font-size:14px}p{font-size:13px;line-height:1.5;margin-top:10px}
+</style>
+<main>
+<header><h1>Island palette study</h1><small>VOXELSPACE64 &nbsp; / &nbsp; 8 BIT &nbsp; / &nbsp; COLUMNS</small></header>
+<nav>
+<div class="group">
+<select id="scene" aria-label="View"><option value="sunset">Sunset beach</option><option value="palms">Palm strand</option><option value="noon">Midday reef</option><option value="dawn">Dawn offshore</option><option value="night">Nightfall</option></select>
+<button id="native" aria-pressed="false">1∶1 pixels</button>
+</div>
+<div class="group" id="layouts">
+<button aria-pressed="true">RGB 332</button><button aria-pressed="false">RGB 323</button><button aria-pressed="false">RGB 233</button>
+</div>
+</nav>
+<div id="viewport"><div id="stage">
+<img id="right" width="1280" height="720" src="sunset-332.png" alt="Sunset beach in RGB 332">
+<div id="compare" hidden>
+<img id="left" width="1280" height="720" alt="">
+<div id="seam"></div>
+<input id="slider" aria-label="Width of left image" type="range" min="0" max="100" value="50" step="0.1">
+</div>
+</div></div>
+<footer>
+<div class="group"><label for="baseline">Compare on left</label>
+<select id="baseline"><option value="">Off</option><option>RGB 332</option><option>RGB 323</option><option>RGB 233</option></select></div>
+<span id="caption" aria-live="polite"></span>
+</footer>
+<p>Press 1, 2 or 3 to switch layouts. Choose a left image and drag the divider to compare. Each trio uses the same camera, sunlight, waves and wind. View at 1∶1 for the original dither pattern.</p>
+</main>
+<script>
+const byId=id=>document.getElementById(id);
+const scene=byId('scene'),baseline=byId('baseline'),stage=byId('stage'),slider=byId('slider');
+const buttons=[...document.querySelectorAll('#layouts button')];
+const path=label=>scene.value+'-'+label.slice(-3)+'.png';
+let selected=0;
+function show(){
+  const label=buttons[selected].textContent;
+  const bits=label.slice(-3).split('').map(b=>2**Number(b));
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===selected)));
+  byId('right').src=path(label);
+  byId('right').alt=scene.selectedOptions[0].text+' in '+label;
+  byId('compare').hidden=!baseline.value;
+  if(baseline.value) byId('left').src=path(baseline.value);
+  byId('caption').textContent=(baseline.value ? baseline.value+' left  /  '+label+' right' : label)+'  ·  '+bits[0]+' reds × '+bits[1]+' greens × '+bits[2]+' blues';
+}
+buttons.forEach((b,i)=>b.onclick=()=>{selected=i;show()});
+scene.onchange=baseline.onchange=show;
+slider.oninput=()=>stage.style.setProperty('--split',slider.value+'%');
+byId('native').onclick=e=>e.currentTarget.setAttribute('aria-pressed',String(stage.classList.toggle('native')));
+document.addEventListener('keydown',e=>{
+  if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&/^[123]$/.test(e.key)) buttons[Number(e.key)-1].click();
+});
+show();
+</script>
+</html>

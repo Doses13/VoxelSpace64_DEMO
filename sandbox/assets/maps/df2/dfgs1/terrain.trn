@@ -1,0 +1,20 @@
+terrain_name     "Test Terrain"
+terrain_creator  "test"
+
+color_map         dfgs1_c
+elev_map          dfgs1_d
+detail_map        dfgs1_m
+detail_color      dfgs1_cm
+detail_elev       dfgs1_dm
+char_data         dfgs1_cm
+sky_map           clouds01
+sky_palette       skygrd01
+moon_sun_object	  sun
+sky_height        1350
+scale_bits        21
+	
+camouflage        Green
+filter            128, 128, 128
+gamma             128
+saturation        128
+sun_slope         70
