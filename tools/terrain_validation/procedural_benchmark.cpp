@@ -155,27 +155,37 @@ int main(int argc,char** argv)
   auto depth=generator->getDepthGenerator(); depth.landCoverage=.1f; generator->setDepthGenerator(depth);
   terrain.setGenerator(generator); terrain.setSeaSurface(true); terrain.setSplatSize(16); terrain.setColumnSize(8); terrain.setMaxRenderDistance(20000);
   VS64::Camera camera; camera.farPlane=20000;
-  const std::filesystem::path folder=argc>1?argv[1]:"tools/terrain_validation/procedural_timings"; std::filesystem::create_directories(folder);
+  const std::filesystem::path folder=argc>1?argv[1]:"outputs/terrain_validation/procedural_timings"; std::filesystem::create_directories(folder);
   std::ofstream csv(folder/"frames.csv"); csv<<"mode,phase,frame,cpu_ms,gpu_ms,updates,generation_samples\n";
   auto percentile=[](std::vector<double> data,double p) {std::sort(data.begin(),data.end());return data[std::min(data.size()-1,size_t(std::ceil(data.size()*p)-1))];};
-  if(argc>2 && std::string(argv[2])=="--coast")
+  const std::string test=argc>2?argv[2]:"";
+  const bool foliage=test=="--foliage" || test=="--foliage-full";
+  if(test=="--coast" || foliage)
   {
    ConfigureArchipelago(terrain);
    terrain.setLOD0Radius(8); terrain.setMaxRenderDistance(100000); camera.farPlane=100000;
    terrain.setTimeOfDay(15.5f);
    struct Shot {const char* name; double x,y,z; float pitch,yaw;};
-   for(auto shot:std::array<Shot,5>{{
+   terrain.setFloraReference(test=="--foliage-full");
+   const std::array<Shot,5> forest={{
+       {"floor",-48124,84.69,19862,0.f,.78f},
+       {"coast",-41884,168,26932,.132f,2.37f},
+       {"offshore",-42130,360,27375,.21f,2.36f},
+       {"canopy",-49182,215,16328,.31f,1.47f},
+       {"cruise",-49400,137,16328,.24f,1.47f}}};
+   const std::array<Shot,5> coast={{
        {"strand",-48028,4.83,14815,-.088f,-2.25f},
        {"reef",-52050,1140,13000,.173f,.77f},
        {"headland",-41760,9,26748,-.22f,2.36f},
        {"waterline",-36508,4,23418,-.27f,-.67f},
-       {"cruise",-41760,8,26684,-.16f,1.86f}}})
+       {"cruise",-41760,8,26684,-.16f,1.86f}}};
+   for(auto shot:foliage?forest:coast)
    {
     std::vector<double> cpu,gpu;
-    for(int f=-24;f<180;++f)
+    for(int f=foliage?-8:-24;f<(foliage?65:180);++f)
     {
      const int i=std::max(f,0);
-     camera.transform.SetWorldPosition(shot.x+(std::string(shot.name)=="cruise"?.33*i:0),shot.y,shot.z);
+     camera.transform.SetWorldPosition(shot.x+(std::string(shot.name)=="cruise"?(foliage?1.4:.33)*i:0),shot.y,shot.z);
      camera.transform.rotation={shot.pitch,shot.yaw,0};
      terrain.setWindTime(i/60.f); terrain.setWeatherTime(i/60.f);
      auto work=renderer.generationPipeline ? renderer.generationPipeline->m_generatedSamples:0;
@@ -187,7 +197,7 @@ int main(int argc,char** argv)
      auto time=g.GetLastGPUTimeMilliseconds(); require(time.has_value(),"missing GPU time");
      cpu.push_back(ms);gpu.push_back(*time);
      auto samples=renderer.generationPipeline->m_generatedSamples-work;
-     csv<<"columns,"<<shot.name<<','<<i<<','<<ms<<','<<*time<<','<<(samples>0)<<','<<samples<<'\n';
+     csv<<(foliage?test.substr(2):"columns")<<','<<shot.name<<','<<i<<','<<ms<<','<<*time<<','<<(samples>0)<<','<<samples<<'\n';
     }
     std::cout<<shot.name<<" CPU median "<<percentile(cpu,.5)<<" GPU median "<<percentile(gpu,.5)
         <<" p95 "<<percentile(gpu,.95)<<std::endl;

@@ -17,7 +17,6 @@ inline void ConfigureArchipelago(VS64::VoxelTerrain& terrain)
 	depth.heightSizePower = 0.75f; // Small islands have lower relief than major islands.
 	depth.erosionScale = 900.0f;
 	depth.archipelagoRelief = true;
-	depth.coastalShelves = true;
 	depth.lakeChance = 0.32f;
 	depth.lakeMinRadius = 80.0f;
 	depth.ridgeStrength = 0.85f;
@@ -53,8 +52,9 @@ inline void ConfigureArchipelago(VS64::VoxelTerrain& terrain)
 	terrain.setRenderMode(VS64::TerrainRenderMode::CooperativeColumns);
 	terrain.setSeaSurface(true);
 	terrain.setFlora(true);
+	terrain.setFloraDetailScale(1.f); // Higher keeps full meshes longer. F9 bypasses simplification.
 	terrain.setAtmosphere(true);
-	terrain.setTimeOfDay(15.5f);
+	terrain.setTimeOfDay(7.0f); // Starting hour on a 24-hour clock. Sunrise is 06:00.
 	terrain.setPlanetRadius(VS64::VoxelTerrain::EarthRadius);
 }
 
@@ -77,22 +77,31 @@ struct IslandView
 	float pitch,yaw;
 };
 inline constexpr IslandView IslandViews[] = {
-	{L"Wave-cut headland", -36544,4,23623,-.24f,3.2116f},
-	{L"Sea arch", -43171,3,26252,-.081f,5.14f},
-	{L"Needle lookout", -38140,4,25448,-.19f,5.3f},
-	{L"North ramparts", -41760,24,27060,-.19f,2.6f},
+	{L"Jungle trail", -48124,84.69,19862,0,.78f},
+	{L"Plunge pool", -45628,99,20600,-.16f,3.56f},
+	{L"Flowering hills", -48610,222,16310,.48f,1.71f},
+	{L"Blue glade", -47954,223,16376,.27f,1.44f},
+	{L"Headwater lake", -45459,243,20102,.35f,-.88f},
+	{L"River fork", -43375,450,19269,.83f,3.07f},
+	{L"Overflow pond", -43310,117,18978,.49f,4.02f},
+	{L"River bend", -45630,96.1,20595,.02f,.4f},
+	{L"Mango grove", -49182,84.18,16276.5,-.03f,1.58f},
+	{L"Breaking waves", -48134,2.7,14725,.32f,-.54f},
+	{L"Hanging gardens", -41736,98,26680,-.02f,2.32f},
+	{L"Above the canopy", -49182,137,16328,.24f,1.47f},
+	{L"Forest from sea", -42130,360,27375,.21f,2.36f},
 	{L"Offshore", -48183,2,14676,-.025f,.74f},
 	{L"Palm shadows", -48092,2.6,14765,.10f,1.19f},
-	{L"Lake reflections", -42550,360,19920,.08f,.01f},
+	{L"Lake reflections", -43620,138,19361,.2f,4.1f},
 	{L"Sand spit", -48190,8,14742,.03f,1.56f},
 	{L"Far shore", -48137,3,14648,-.095f,-1.97f},
 	{L"Reef approach", -52050,1140,13000,.173f,.77f},
-	{L"Lowland forest", -49152,84.04,16328,.04f,1.47f},
-	{L"Lake margin", -42576,351.75,19704,-.147f,-.37f},
-	{L"Dry headland", -47952,86,16072,-.045f,.73f},
+	{L"Lowland forest", -49169.5,84.21,16285,.03f,.75f},
+	{L"Lake margin", -43785,88,19220,.02f,.91f},
+	{L"Dry headland", -47952,113,16072,.19f,.73f},
 	{L"Mangrove inlet", -50125,2.43,16491,-.053f,-1.f},
-	{L"Ravine", -48144,63.1,19912,-.05f,1.5f},
-	{L"Cloud forest", -43888,1132,21176,-.10f,2.9f},
+	{L"Upper falls", -45604,121,20644,-.018f,3.67f},
+	{L"Cloud forest", -43888,935,21176,.22f,2.9f},
 	{L"High peaks", -13400,2320,88200,-.036f,.31f},
 	{L"Lake overlook", -46700,1220,16750,.16f,.8f}
 };

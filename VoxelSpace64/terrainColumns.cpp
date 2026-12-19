@@ -271,8 +271,13 @@ void VS64::Renderer::RenderTerrainColumns(FrameResources &frame, const Camera &c
         std::array<const ezD3D12::Texture2D *, 7> details, detailColors;
         c.generated=generated ? (terrain->m_seaSurface?3u:1u) : 0;
         // One bit per angular row in the cooperative group's occupancy mask.
-        if (generated && generatedSource->levels.front().region.coastalShelves && c.size.y<=32768)
+        if (generated && generatedSource->levels.front().region.layered && c.size.y<=32768)
             c.generated|=32;
+        if (generated && generatedSource->levels.front().region.canopy)
+        {
+            c.generated|=64;
+            c.maxHeight+=32.f;
+        }
         if (generated && terrain->m_radius>0)
         {
             c.generated|=16;

@@ -7,7 +7,7 @@ Texture2D<float4> columnDetailColors[7] : register(t40);
 Texture2D<uint> columnSelection : register(t48);
 Texture2D<float> columnRaw : register(t49);
 Texture2D<float> columnWater[15] : register(t56);
-Texture2D<float> columnClearance[15] : register(t72);
+Texture2D<float2> columnClearance[15] : register(t72);
 StructuredBuffer<float> columnBounds : register(t50);
 SamplerState columnLinear : register(s0);
 SamplerState columnNearest : register(s1);
@@ -50,9 +50,10 @@ float ColumnDetailAt(int2 p,uint lod,uint side)
     uint2 origin=uint2(tile%columnAtlasColumns,tile/columnAtlasColumns)*(side+2);
     return columnDetails[NonUniformResourceIndex(lod)].Load(int3(origin+1+local,0));
 }
-float ColumnSurface(float2 unwrapped,out uint lod,out float distanceFromOrigin,out float2 slab)
+float ColumnSurface(float2 unwrapped,out uint lod,out float distanceFromOrigin,out float3 slab,out float canopy)
 {
     slab=0;
+    canopy=0;
     if (columnGenerated)
     {
         float3 worldUp=normalize(mul(float4(0,1,0,0),columnWorld).xyz);
@@ -80,13 +81,14 @@ float ColumnSurface(float2 unwrapped,out uint lod,out float distanceFromOrigin,o
             float plane=columnWater[NonUniformResourceIndex(lod)].SampleLevel(columnLinear,GeneratedUV(unwrapped,lod),0);
             [branch] if((columnGenerated&32) && height>plane-9 && columnGeneratedLevels[lod].z<=16)
             {
-                float gap=columnClearance[NonUniformResourceIndex(lod)].SampleLevel(columnLinear,GeneratedUV(unwrapped,lod),0);
-                // Reduce the opening at the last active LOD.
-                gap*=1-smoothstep(8,24,columnGeneratedLevels[lod].z);
+                float2 section=columnClearance[NonUniformResourceIndex(lod)].SampleLevel(columnLinear,GeneratedUV(unwrapped,lod),0);
+                float gap=section.x*(1-smoothstep(8,24,columnGeneratedLevels[lod].z));
                 if(gap>.04)
                 {
-                    slab=float2(height,plane+gap);
-                    height=plane-9;
+                    // Positive beds are dry ledges. Negative beds are tidal caves.
+                    float bed=section.y>0 ? section.y : -9;
+                    slab=float3(height,plane+max(0,bed)+gap,bed);
+                    height=min(height,plane+bed);
                 }
             }
             height=(columnGenerated&8) ? WaterHeight(unwrapped,height,plane,columnSeaLevel,
@@ -98,6 +100,16 @@ float ColumnSurface(float2 unwrapped,out uint lod,out float distanceFromOrigin,o
 #else
         distanceFromOrigin=length(delta);
 #endif
+        // Only raise the projected silhouette. Ground, water, collision
+        // and the terrain shadow cache still see the original surface.
+        [branch] if((columnGenerated&64) && dot(delta,delta)>1400*1400 && height>columnSeaLevel)
+        {
+            float density=columnColors[NonUniformResourceIndex(lod)].SampleLevel(columnLinear,GeneratedUV(unwrapped,lod),0).a;
+            // Only the horizon uses the terrain representation. Preserve
+            // individual tree silhouettes throughout the mesh/card overlap.
+            canopy=density*smoothstep(1400,1750,length(delta));
+            height+=32*canopy;
+        }
         return height;
     }
     float2 p=ColumnCoordinate(unwrapped);
@@ -123,14 +135,25 @@ float ColumnSurface(float2 unwrapped,out uint lod,out float distanceFromOrigin,o
     }
     return ColumnRead(columnHeights[NonUniformResourceIndex(base)],ColumnBaseUV(p,base));
 }
-uint ColumnColor(float2 coordinate,uint lod)
+uint ColumnColor(float2 coordinate,uint lod,float canopy)
 {
     if (columnGenerated)
     {
         lod=min(lod,columnBaseCount-1);
-        float3 color=columnColors[NonUniformResourceIndex(lod)].SampleLevel(
-            columnNearest,GeneratedUV(coordinate,lod),0).rgb;
-        uint3 rgb=uint3(round(color*255));
+        float4 color=columnColors[NonUniformResourceIndex(lod)].SampleLevel(
+            columnNearest,GeneratedUV(coordinate,lod),0);
+        // Keep some of the exposed rock between individual hanging shrubs.
+        // The filtered canopy drives the silhouette. Read the cliff flag
+        // from the nearest texel so it never interpolates across trees.
+        bool thicket=canopy>0 && columnGeneratedLevels[lod].z>=4 && (uint(round(color.a*255))&1)!=0;
+        float3 leaves=lerp(float3(.058,.184,.089),float3(.32,.484,.154),saturate(canopy*.95));
+        if(thicket)
+        {
+            float light=saturate(.14+.78*canopy+.40*frac(color.a*173));
+            leaves=lerp(float3(.035,.16,.06),float3(.30,.59,.10),light);
+        }
+        color.rgb=lerp(color.rgb,leaves,smoothstep(0,.26,canopy)*.89);
+        uint3 rgb=uint3(round(color.rgb*255));
         uint code=255;
         if(columnGenerated&8)
         {
@@ -138,6 +161,9 @@ uint ColumnColor(float2 coordinate,uint lod)
             code=WaterCode(columnWater[NonUniformResourceIndex(lod)].SampleLevel(columnLinear,uv,0)-
                 columnHeights[NonUniformResourceIndex(lod)].SampleLevel(columnLinear,uv,0));
         }
+        // Match the direct plant draw's leaf lighting on dense patches.
+        if(thicket && canopy>.11 && code==255) code=254;
+        if((columnGenerated&32) && code==255 && round(color.a*255)==11) code=253;
         return rgb.x|(rgb.y<<8)|(rgb.z<<16)|(code<<24);
     }
     float2 p=ColumnCoordinate(coordinate);

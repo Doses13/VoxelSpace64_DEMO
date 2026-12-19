@@ -158,14 +158,13 @@ The sandbox enables two optional generator settings. Both default to false.
   tidal flats, coves and exposed headlands. Inland it adds connected ridges,
   tributary gullies, volcanic rims and occasional resistant rock spires.
   The function in `ArchipelagoRelief.hlsli` also drives the walking cache.
-  The walking cache follows the upper surface. With `coastalShelves` enabled,
-  the column renderer also reads a separate clearance map below the cap.
+  Walking and rendering use the same single terrain surface in the sandbox.
 - `TerrainColorGenerator::tropicalBiomes` uses elevation, local water, slope,
   rainfall and the same gully pattern to blend the ground cover. Offline surveys
   store the dominant biome ID in the alpha byte of an RGBA8 color map.
   Water is 0. IDs 1 through 10 correspond to beach, palm strand, lowland forest,
   mangrove inlet, lake margin, ravine, cliff, dry headland, cloud forest and
-  volcanic summit. The live renderer uses the same 24-bit RGB data.
+  volcanic summit. The live renderer retains full 24-bit RGB.
 
 Use `terrain.setFlora(true)` for the mesh pass. `TerrainBiomes.hlsli` supplies
 the same habitat weights to the terrain and plant shaders. Feed elapsed seconds
@@ -180,18 +179,32 @@ heights already use **R32_FLOAT meters**, including the raw bed, rather than
 8-bit image values. No switch to 16-bit is needed to preserve small grass details
 on kilometer-high mountains. Loaded DF2 image formats are unchanged.
 
-`TerrainDepthGenerator` exposes `lakeChance` (per candidate, up to three per
+On islands without rivers, `TerrainDepthGenerator` exposes `lakeChance`
+(per candidate, up to three per
 eligible island), `lakeMinIslandRadius` (3500m), `lakeMinRadius` (35m),
 `lakeMaxRadius` (1200m), `lakeDepth` (20m), and `lakeElevationMin/Max`
 (0.18/0.5 of that island's peak scale). Radii are nominal before domain warping
 and the island-fit cap. A skewed distribution favors ponds and small lakes,
 with occasional kilometer-wide basins. Centers are seeded in each island's
 interior. Each candidate carves a rounded bowl and a blended dry rim, with its
-own constant water elevation above sea level. This is analytic basin shaping,
-not simulated drainage, a watershed solver or guaranteed connected waterways.
+own constant water elevation above sea level.
+
+With archipelago relief, islands with a nominal radius of at least 1,850 m and
+a peak of at least 100 m use two seeded river courses instead of independent
+basins. Each starts in a level pond and descends toward a coastal outlet.
+On islands above `lakeMinIslandRadius`, `lakeChance` controls both enlargement
+of the source lake and a separate chance of a lake along the channel. One
+river per island also forks into a lower side basin with no designed outlet.
+The stream, lake bed and water surface share warped island coordinates.
+These are prescribed profiles. Overlapping islands and coarse sampling can
+still interrupt a channel, and the generator does not simulate water volume.
+
+Each river has two waterfall sites. A broken lip, steep chute and lower
+rapid share the drop. Staggered outcrops lift the bed through the water,
+leaving open chutes between them and a wider plunge pool below.
 
 The depth pass writes a separate R32_FLOAT local-water texture alongside raw
-heights. Outside basins it holds sea level. Height/color detail classification
+heights. Outside basins and streams it holds sea level. Height/color detail classification
 uses the local water level, so lake shores get sand and submerged ground does
 not get grass. Snow still uses global altitude. The water texture has the same
 gutter and incremental overlap-copy/strip-generation rules as height/color/
@@ -201,7 +214,7 @@ texels for fourteen 658x658 LOD regions with alternating cache textures.
 ## Water and atmospheric lighting
 
 `VoxelTerrain::setSeaSurface(true)` makes either renderer display submerged
-terrain at its generated water level (the sea or an elevated lake), using
+terrain at its generated water level (ocean, lake or river), using
 colors derived from depth below that local surface.
 The default display is a flat opaque surface with shared depth testing. Raw
 underwater height textures and feedback stay intact. This setting is ignored
@@ -213,6 +226,13 @@ defines the scene's sun, weather and water displacement. Both settings default
 off. F6 toggles the atmosphere and keeps the active palette. Foliage
 animation has its own clock so either effect can be replayed in isolation.
 
+- The atmosphere pass reads the local water gradient for river currents and
+  falling sheets. At a plunge pool, a nearby rise in water level drives
+  turbulence and a scatter layer launches small ballistic droplets. The
+  droplets use the weather clock and require flora. They cast no shadows.
+  At the beach, terrain displacement fades from full strength at 46 cm
+  above water to zero at 5.5 cm. A moving foam front uses signed depth
+  on both sides of the waterline, leaving the sand texture intact.
 - `Water.hlsli` displaces the visible surface in both terrain paths with three
   periodic waves. The maximum combined amplitude is 16.6 cm at sea and about
   5.6 cm in elevated lakes. Displacement tapers out in shallows and coarse LODs.
@@ -253,6 +273,7 @@ day in 48 real minutes. Weather and wind keep running independently.
 | --- | --- |
 | F7 held | Advance one game hour per second, including while paused |
 | F8 | Pause or resume the solar clock |
+| F9 | Switch between adaptive vegetation and full source meshes at the same sites |
 | F11 | Toggle borderless fullscreen on the current monitor |
 | Home | Visit the sunset beach at 17:47 with lighting enabled |
 
@@ -299,33 +320,107 @@ and working halos must fit signed 32-bit sample coordinates; floating-point prec
 large worlds before that. A large-world coordinate representation can be added
 with streaming.
 
-## Coastal overhangs
+## Rainforest and distance transitions
 
-The sandbox enables `TerrainDepthGenerator::coastalShelves` with archipelago
-relief, sea surface and cooperative columns. Exposed coastal sectors grow a
-resistant cap. A second field describes the height of a wave-cut opening
-above sea level. Continuous low-frequency erosion changes the reach of the
-cut and narrower ridges leave rock supports. The field extends offshore
-so filtering at the lip does not interpolate the opening shut.
+Rainforest grows in wetter patches of lowland forest, cloud forest and ravines.
+Shared rainfall, grove and clearing masks give the distant canopy and the
+individual trees the same broad distribution. Hanging shrubs use the local
+drop to face downhill. Ground details include small stones, runners and
+upright seedlings. Winding paths thin the vegetation along the same contours
+that tint the soil. They are visual clearings with no navigation or collision
+constraints. The plant pass also places banana and mango trees, pineapples,
+bright flowers, fan foliage, broad ferns, hanging vines and ground creepers.
 
-The depth kernel writes clearance into the color scratch buffer before color
-generation. In this mode each LOD's pair of R32 splat length textures stores
-the clearance instead. Recentring copies and regenerates the same strips as
-height, water and color. Switching back to splats regenerates lengths.
-No additional resident texture is required per tile.
+`NeighbourRoll` in `TerrainBiomes.hlsli` biases nearby sites toward a common
+species. Seedlings share patches a few metres wide, fruit plants form
+larger groves and wet understory retains more individual variation.
+Tree ferns favour wet gullies. Dense groups of cliff shrubs follow steep
+drops where rainfall and catchment favour growth. Their distant views
+pivot 2.75 local metres downhill so the trailing leaves clear the rock.
 
-The column sweep tracks the ordinary ground horizon and a group-local mask
-of rows already covered by rock. At each sample a shelf projects to an interval
-above water. Clipping it against nearer ground and earlier intervals leaves
-uncovered rays free to reach the ocean, the sky or a farther landmass.
-Screen-space material codes 252 and 253 distinguish undersides and exposed
-rock for the lighting pass. Shadow rays test the gap below the cap.
+`FlowerColony` combines a regional colour preference with smaller daughter
+patches. Flowering is strongest in warm openings and along fresh water.
+Dry ground favours orange torches and banks favour blue flowers. Terrain
+colour generation uses the same world coordinates, path, slope, habitat
+and seed as the flower layer. Starting at 0.5 m texel spacing, a fraction
+of the flower colour enters the ground samples as individual blooms fade.
+This represents average cover beyond the last mesh in either F9 mode.
+It adds no height and fades away on tiles with 12–64 m sample spacing.
+Use the Flowering hills and Blue glade F4 views to inspect both scales.
 
-This first layer is specialized for tidal cliffs. Water fills the opening
-over a nominal nine-metre bed. Walking, vegetation and terrain feedback use
-the upper surface. Use flight to enter an arch. Openings taper at 16 m
-sample spacing and close at coarser LODs. Views exceeding 32,768 angular
-rows use only the upper surface.
+The ground detail layer scatters slab and block shapes with individual
+proportions and varying UV patches from the boulder photograph. In damp
+habitats a third version has tiny leaves on the rim and at soil level.
+Short ferns mix with seedlings and staggered runners. Broken fan shells
+and folded strips of kelp occur sparsely on ocean sand within 1.52 m of
+sea level. The same local slope tilts each mesh and its attachments.
+
+The atmosphere pass integrates drifting mist up to 61 m along the view
+ray. Canopy coverage and height above the ground concentrate the haze
+near the forest floor. Sunlight through the cached foliage shadows and
+small procedural gaps forms shafts that follow the solar angle. Sudden
+rises in nearby water level generate denser spray at the foot of a drop.
+Each 2×2 pixel quad shares 16 samples, with scattering clipped separately
+at each pixel's scene depth before the final palette pass.
+
+### Vegetation quality and reference mode
+
+`terrain.setFloraDetailScale(1.f)` in `sandbox/archipelago.h` sets the mesh
+transition distances. A value of 1.5 extends them by 50%. The renderer
+clamps the setting to 0.25–4. At 1080p, a 45° vertical field of view and
+unit instance scale, the following ranges apply. Larger specimens, higher
+resolutions and narrower lenses can extend them by up to 2.6× using the
+projected size of a local metre. Small projections keep the base distances.
+
+| Plants | Mesh transition | Baked view transition | Maximum reach |
+| --- | --- | --- | --- |
+| Palms | 144–216 m | 262–392 m | 1,764 m |
+| Hardwoods and mangroves | 144–216 m | 262–392 m | 1,840 m |
+| Tree ferns | Full mesh | 155–242 m | 1,840 m |
+| Fruit plants | Full mesh | 155–242 m | 574 m |
+| Cliff thickets | 144–216 m | 304–425 m | 1,798 m |
+| Hibiscus shrubs | Full mesh | 104–163 m | 235 m |
+| Rosettes and broad leaves | Full mesh | 104–163 m | 273 m |
+| Jungle ferns and fans | Full mesh | 104–163 m | 231 m |
+| Orange, pink and blue flowers | Full mesh | 104–163 m | 408 m |
+
+`setFloraReference(true)` bypasses both transitions. F9 toggles this
+setting during play. Site positions, placement rules, outer fades and the
+horizon stay the same. Small ground details already use their source meshes
+throughout their range. Reference mode can be expensive in dense forest.
+
+`floraImpostors.h` rasterizes sixteen source meshes with their photographic
+cutout textures at initialization. The pink and blue flowers share one mesh
+and use separate captures. Each has twelve azimuths and five elevation
+angles including the overhead view. Each 64 × 64 image stores colour and
+coverage from four samples per texel. The distant draw uses two triangles,
+dithering between adjacent views with a single point sample per fragment.
+These views keep instance rotation, scale and tint but freeze leaf motion
+and approximate depth and lighting. No baked asset files are required.
+
+`terrainFlora.cpp` defines the grid side for each scatter layer. Maximum
+reach equals spacing × (half the grid side minus four cells), capped by
+the terrain render limit. The GPU stores one plant per site and compact
+draw references for overlapping LODs. Root elevations blend across terrain
+levels. Habitat sampling moves to coarser streamed tiles beyond the original
+placement footprint, so some sites can change near steep terrain.
+
+On tropical single-surface columns, the terrain colour alpha byte holds
+crown height (0–32 m). Fine tiles supply local humidity. On tiles with
+spacing of 4 m or more, the low bit distinguishes hanging foliage from
+tree crowns. The column shader uses the filtered height for the silhouette
+and the nearest texel for the material. From 1,400 to 1,750 m the column
+shader brings in a coarse crown envelope as individual plants fade.
+
+The horizon uses the same seeded forest, palm and cliff sites with local
+terrain samples. For thickets the local slope estimates the downhill drop.
+Coverage accounts for the offset of the trailing foliage, exposed seams
+and the wider vertical spacing of roots on steep walls. Coarse tiles
+converge to average cover. This remains approximate in both F9 modes.
+Ground, walking feedback and water levels stay unchanged.
+
+The experimental `pillarKarst` and `coastalShelves` settings remain off.
+Neither the extra interval nor the pillar habitat is active in the sandbox.
 
 ## Rendering and residency
 
@@ -388,8 +483,7 @@ length textures, generation dispatches and copies remain GPU-only. Base-map
 feedback exports a separate 1m bare-ground grid; it does not read back the visual
 textures or drive their visibility tests. See [TERRAIN_FEEDBACK.md](TERRAIN_FEEDBACK.md).
 
-The optional flat sea surface is a first display aid. Mesh vegetation, animated
-water and persistent world-edit stamps are not implemented.
+Persistent world-edit stamps are not implemented.
 
 LOD requests currently evaluate the same base height function at larger sample
 spacing. Base landforms are point samples, not filtered/downsampled terrain;
@@ -421,7 +515,7 @@ fresh generation after signed axis/diagonal shifts, one-texel strips, teleports,
 seed changes, size/LOD changes, stationary updates, and queued frames. A GPU
 copy test checks source/destination subrectangles and invalid bounds. The saved
 1920x1080 rendered overview is pixel-identical to the preceding renderer.
-See `tools/terrain_validation/procedural_timings/RESULTS.md` for the measured
+See `outputs/terrain_validation/procedural_timings/RESULTS.md` for the measured
 movement-spike reduction and diagnostic methodology.
 
 The multi-scale and derivative-feedback design uses the general ideas in

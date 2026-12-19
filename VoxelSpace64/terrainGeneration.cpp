@@ -39,6 +39,7 @@ namespace
         if (color.tropicalBiomes) c.padding |= 4; // Generation flags, bits 0–1 reserved for base feedback.
         if (d.archipelagoRelief) c.padding |= 8;
         if (d.coastalShelves) c.padding |= 32;
+        if (d.pillarKarst) c.padding |= 64;
         c.seed=generator.getSeed(); c.spacing=generator.getLOD0SampleSpacing();
         c.seaLevel = d.seaLevel; c.islandSpacing = d.islandSpacing; c.minRadius = d.minIslandRadius;
         c.maxRadius = d.maxIslandRadius; c.islandHeight = d.islandHeight;
@@ -117,13 +118,14 @@ VS64::GeneratedTerrainTile VS64::TerrainGenerationPipeline::Generate(
         return std::make_unique<ezD3D12::Texture2D>(m_graphics,region.width+2,region.height+2,format);
     };
     const auto colorFormat=ezD3D12::TextureFormat::RGBA8_UNorm;
+    const auto auxiliary=region.layered ? ezD3D12::TextureFormat::RG16_Float : ezD3D12::TextureFormat::R32_Float;
     result.height=texture(ezD3D12::TextureFormat::R32_Float);
     result.color=texture(colorFormat);
-    result.length=texture(ezD3D12::TextureFormat::R32_Float);
+    result.length=texture(auxiliary);
     result.water=texture(ezD3D12::TextureFormat::R32_Float);
     result.alternateHeight=texture(ezD3D12::TextureFormat::R32_Float);
     result.alternateColor=texture(colorFormat);
-    result.alternateLength=texture(ezD3D12::TextureFormat::R32_Float);
+    result.alternateLength=texture(auxiliary);
     result.alternateWater=texture(ezD3D12::TextureFormat::R32_Float);
     GenerateArea(generator,region,result,0,0,region.width+2,region.height+2);
     result.generatorSource=generator.m_lifetime; result.generatorRevision=generator.getRevision();
@@ -136,7 +138,8 @@ void VS64::TerrainGenerationPipeline::Update(const TerrainGenerator& generator,G
     const float spacing=ValidateRegion(generator,region);
     m_graphics.GetFrameIndex();
     if(!tile.height || tile.region.width!=region.width || tile.region.height!=region.height ||
-        tile.region.lod!=region.lod || tile.sampleSpacing!=spacing || !tile.alternateHeight)
+        tile.region.lod!=region.lod || tile.sampleSpacing!=spacing || !tile.alternateHeight ||
+        tile.region.layered!=region.layered)
     {
         tile=Generate(generator,region); return;
     }
@@ -144,7 +147,7 @@ void VS64::TerrainGenerationPipeline::Update(const TerrainGenerator& generator,G
     const int64_t dx=int64_t(region.originX)-tile.region.originX,dz=int64_t(region.originZ)-tile.region.originZ;
     const int64_t sx=dx/step,sz=dz/step;
     const uint32_t width=region.width+2,height=region.height+2;
-    if(discardContents || tile.region.coastalShelves!=region.coastalShelves || tile.generatorSource.lock()!=generator.m_lifetime || tile.generatorRevision!=generator.getRevision() ||
+    if(discardContents || tile.region.canopy!=region.canopy || tile.generatorSource.lock()!=generator.m_lifetime || tile.generatorRevision!=generator.getRevision() ||
         dx%step || dz%step || std::abs(sx)>=width || std::abs(sz)>=height)
         GenerateArea(generator,region,tile,0,0,width,height);
     else if(dx || dz)
@@ -216,7 +219,8 @@ void VS64::TerrainGenerationPipeline::GenerateArea(const TerrainGenerator& gener
     constexpr uint32_t halo=3;
     const uint32_t step=1u<<region.lod;
     auto c=MakeConstants(generator);
-    if(region.coastalShelves) c.padding|=16;
+    if(region.layered) c.padding|=16;
+    else if(region.canopy) c.padding|=128;
     c.width = width+halo*2; c.height = height+halo*2;
     c.originX = int32_t(int64_t(region.originX)+(int64_t(x)-halo-1)*step);
     c.originZ = int32_t(int64_t(region.originZ)+(int64_t(z)-halo-1)*step);
@@ -283,7 +287,7 @@ void VS64::TerrainGenerationPipeline::GenerateArea(const TerrainGenerator& gener
     m_graphics.CopyBufferToTextureRegion(*result.water,*m_water,c.rowPitch,x,z,width,height,halo,halo);
     // A column tile uses the splat-length slot for the roof clearance
     // emitted by the depth pass. The two paths never need both at once.
-    if (!region.coastalShelves)
+    if (!region.layered)
     {
         // Lengths must see the grass blades. Material classification below uses
         // the unstamped ground, so a grass spike is not mistaken for a rock cliff.
@@ -306,7 +310,7 @@ void VS64::TerrainGenerationPipeline::GenerateArea(const TerrainGenerator& gener
     m_graphics.BindStorageBuffer(1,baseHeights,BufferAccess::ReadOnly);
     m_graphics.BindStorageBuffer(2,*cache.table,BufferAccess::ReadOnly);
     m_graphics.BindStorageBuffer(3,*cache.parameters,BufferAccess::ReadOnly);
-    m_graphics.BindStorageBuffer(4,*cache.parameters,BufferAccess::ReadOnly);
+    m_graphics.BindStorageBuffer(4,colors,BufferAccess::ReadOnly);
     m_graphics.BindStorageBuffer(5,*m_water,BufferAccess::ReadOnly);
     m_graphics.BindStorageBuffer(6,heights,BufferAccess::ReadWrite);
     m_graphics.Dispatch((c.width+7)/8,(c.height+7)/8);

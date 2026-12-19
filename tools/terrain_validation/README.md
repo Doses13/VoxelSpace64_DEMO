@@ -31,7 +31,7 @@ Build Debug x64, then run from the repository root:
 
 ```powershell
 cl /nologo /O2 /std:c++20 /EHsc /MDd /D_DEBUG /I. tools\terrain_validation\generation_check.cpp /Fo"$env:TEMP\generation_check.obj" /Fex64\Debug\generation_check.exe /link x64\Debug\VoxelSpace64.lib x64\Debug\ezD3D12.lib d3d12.lib dxgi.lib dxguid.lib d3dcompiler.lib user32.lib
-& .\x64\Debug\generation_check.exe tools/terrain_validation/generation_results
+& .\x64\Debug\generation_check.exe outputs/terrain_validation/generation_results
 ```
 
 The optional output directory receives 514x514 `height.f32` and `color.rgba`
@@ -69,14 +69,14 @@ generated outlines, not strict bounds on the nominal pre-warp radius parameters.
 
 `procedural_benchmark.cpp` compares stationary, rotating and moving views in both
 render modes at 1920x1080, recording per-frame CPU/GPU timings and regenerated
-sample counts. See [saved timing results](procedural_timings/RESULTS.md) for the
+sample counts. See [saved timing results](../../outputs/terrain_validation/procedural_timings/RESULTS.md) for the
 method, limitations, before/after values and reproduction command.
 
 ## Procedural rendering integration
 
 ```powershell
 cl /nologo /O2 /std:c++20 /EHsc /MDd /D_DEBUG /I. tools\terrain_validation\procedural_render_check.cpp /Fo"$env:TEMP\procedural_render_check.obj" /Fex64\Debug\procedural_render_check.exe /link x64\Debug\VoxelSpace64.lib x64\Debug\ezD3D12.lib d3d12.lib dxgi.lib dxguid.lib d3dcompiler.lib user32.lib
-& .\x64\Debug\procedural_render_check.exe tools/terrain_validation/procedural_results
+& .\x64\Debug\procedural_render_check.exe outputs/terrain_validation/procedural_results
 ```
 
 The optional second argument sets render distance for the compact fixture (default
@@ -84,7 +84,31 @@ The optional second argument sets render distance for the compact fixture (defau
 and `flora-columns.rgba`, use the sandbox's F3 palm strand bookmark at a 100 km
 cap. This check compares planting on/off, repeats the chunk translation test
 and verifies that wind moves foliage and reproduces the frame at the original time.
-For the rendered coastal comparison, run `procedural_benchmark.exe <output-directory> --coast`
+The generation check verifies the single-surface sandbox, the presence of
+crowns taller than 10 m and unchanged terrain heights with foliage enabled.
+It also compares a recentered canopy tile against a fresh generation and
+checks the seeded river for both gently descending water and a steep fall.
+At 2 m spacing the test traces downhill wet samples from two source lakes
+to the ocean. It checks the through-lake and overflow branch and verifies
+that the overflow pond has no downhill exit. It also compares wet sand
+heights with and without detail stamps at the sunset beach.
+
+For vegetation comparisons, run the Release benchmark twice from the same
+directory as the shaders and foliage atlas. Use separate output folders.
+
+```powershell
+x64\Release\procedural_benchmark.exe outputs\lod\adaptive --foliage
+x64\Release\procedural_benchmark.exe outputs\lod\reference --foliage-full
+```
+
+Both runs use identical 1920×1080 views of the jungle floor, cliff,
+offshore forest, canopy and moving flyover. Each scene warms up for eight
+frames and records 65 frames in `frames.csv`. The flyover moves 1.4 m per
+frame. GPU times include the whole frame. Initialization and the one-time
+view bake are outside the timed section. The render check also verifies
+that switching F9 modes and back reproduces the original frame.
+
+For the historical coastal comparison, run `procedural_benchmark.exe <output-directory> --coast`
 beside the Release shaders and foliage atlas. This mode uses the sandbox generator,
 100 km draw cap, 8-pixel columns and a 1920×1080 window. Each of five scenes
 warms up for 24 frames and records 180 CPU submission and GPU timings in
@@ -93,11 +117,18 @@ between runs. The recorded before/after results and images are in
 [the comparison viewer](../../outputs/cliffs/index.html).
 
 The sandbox uses cooperative columns. F3 visits the palm strand.
-F4 cycles through eighteen views, beginning with Wave-cut headland, Sea arch,
-Needle lookout and North ramparts. F3 and F4 switch to flight mode and leave the saved spawn
-alone. F6 toggles atmospheric lighting and waves in place.
+F4 cycles through 27 views, beginning with Jungle trail, Plunge pool,
+Flowering hills and Blue glade. Use F9 at Blue glade to compare baked
+flowers with the original meshes. Forest from sea shows the cliff shrubs
+from offshore. F3 and F4 switch to flight mode
+and leave the saved spawn alone. Press F5 for walking. F6 toggles atmospheric lighting and waves in place.
 
-The procedural render check replays weather with wind held constant. It
+The procedural render check verifies pink and blue flower coverage at Blue
+glade in both F9 modes, checks the same colony beyond the flower draw
+range and tests exact replay after streaming back. It also backs away from a
+mountain at five distances to check that the centre of the cliff retains
+foliage through the handoff from individual shrubs to distant columns.
+It replays weather with wind held constant,
 checks for motion below the horizon offshore, verifies the F6 round trip
 and checks the plant depth cache. Wind, cloud travel and explicit renderer changes must reuse the
 current shadow map. Moving the camera to the offshore bookmark must update
@@ -153,7 +184,7 @@ also exercise the conditional neighbor-height fallback.
 
 ```powershell
 cl /nologo /O2 /std:c++20 /EHsc /MD /I. tools\terrain_validation\splat_length_check.cpp /Fo"$env:TEMP\splat_length_check.obj" /Fex64\Release\splat_length_check.exe /link /LTCG x64\Release\VoxelSpace64.lib x64\Release\ezD3D12.lib d3d12.lib dxgi.lib dxguid.lib d3dcompiler.lib user32.lib
-& .\x64\Release\splat_length_check.exe tools/terrain_validation/splat_length_results/after
+& .\x64\Release\splat_length_check.exe outputs/terrain_validation/splat_length_results/after
 ```
 
 Run from the repository root in an x64 Visual Studio developer terminal, after building Release x64. These are standalone diagnostics; they do not change the sandbox or add runtime settings.
@@ -209,8 +240,8 @@ applications so they do not compete with the measurements:
 
 ```powershell
 cl /nologo /O2 /std:c++20 /EHsc /MD /I. tools\terrain_validation\terrain_benchmark.cpp /Fo"$env:TEMP\terrain_benchmark.obj" /Fex64\Release\terrain_benchmark.exe /link /LTCG x64\Release\VoxelSpace64.lib x64\Release\ezD3D12.lib d3d12.lib dxgi.lib dxguid.lib d3dcompiler.lib user32.lib
-& .\x64\Release\terrain_benchmark.exe dfg3 1280 720 tools/terrain_validation/column_results/720p-final
-& .\x64\Release\terrain_benchmark.exe dfg3 1920 1080 tools/terrain_validation/column_results/1080p-final
+& .\x64\Release\terrain_benchmark.exe dfg3 1280 720 outputs/terrain_validation/column_results/720p-final
+& .\x64\Release\terrain_benchmark.exe dfg3 1920 1080 outputs/terrain_validation/column_results/1080p-final
 ```
 
 The arguments are map name, output width, output height and output directory.
@@ -237,8 +268,8 @@ and the `segments` benchmark mode have been removed.
 For a three-round comparison of 16px splats versus 8px cooperative columns, use:
 
 ```powershell
-& .\x64\Release\terrain_benchmark.exe dfg3 1920 1080 tools/terrain_validation/column_results/cooperative-1080p cooperative
-python tools/terrain_validation/analyze_segments.py tools/terrain_validation/column_results/cooperative-1080p
+& .\x64\Release\terrain_benchmark.exe dfg3 1920 1080 outputs/terrain_validation/column_results/cooperative-1080p cooperative
+python tools/terrain_validation/analyze_segments.py outputs/terrain_validation/column_results/cooperative-1080p
 & .\x64\Debug\column_check.exe cooperative
 ```
 
@@ -263,8 +294,8 @@ From the repository root after building Release x64 and recompiling the harness:
 
 ```powershell
 & tools\terrain_validation\build_column_variants.ps1 -OutputDirectory "$env:TEMP\VS64ColumnVariants"
-& .\x64\Release\terrain_benchmark.exe dfg3 1920 1080 tools/terrain_validation/column_results/tuning-final-1080p tuning "$env:TEMP\VS64ColumnVariants"
-python tools/terrain_validation/analyze_segments.py tools/terrain_validation/column_results/tuning-final-1080p
+& .\x64\Release\terrain_benchmark.exe dfg3 1920 1080 outputs/terrain_validation/column_results/tuning-final-1080p tuning "$env:TEMP\VS64ColumnVariants"
+python tools/terrain_validation/analyze_segments.py outputs/terrain_validation/column_results/tuning-final-1080p
 ```
 
 The builder locates Windows SDK x64 dxc (or accepts `-DxcPath`) and compiles

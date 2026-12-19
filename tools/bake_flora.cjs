@@ -59,7 +59,21 @@ const tiles=[
     (s,t)=>sample("grass_medium_01_dry_diff_1k",827+4*s,510-t*186),
     scan("calathea_orbifolia_01",34,6,416,461),
     (s,t)=>sample("island_tree_01_branches_diff_1k",s*1024,t*1024),
-    branch
+    branch,
+    (s,t)=>sample("rock_boulder_dry_diff_1k",s*1024,t*1024),
+    (s,t)=>sample("bananas_diff_1k",349+198*s,314+t*173),
+    scan("pachira_aquatica_01_leaves",31,38,451,417),
+    scan("flower_heliophila",32,803,55,80),
+    scan("flower_gazania",13,671,335,335),
+    scan("fern_02",498,14,183,499),
+    // Split a broad photographed leaf into a wind-torn banana blade.
+    (s,t)=>{
+        const row=Math.floor(t*32);
+        if(row%6===3 && (s<.25 || s>.81))return null;
+        return scan("calathea_orbifolia_01",34,6,416,461)(s,t);
+    },
+    (s,t)=>sample("1039610",724+s*405,528-t*345),
+    (s,t)=>sample("975719",571+s*141,299-t*176)
 ];
 const side=32, pixels=Buffer.alloc(side*side*4*tiles.length);
 for(let y=0;y<side;y++) for(let x=0;x<side;x++) tiles.forEach((uv,i)=>{
@@ -71,7 +85,7 @@ for(let y=0;y<side;y++) for(let x=0;x<side;x++) tiles.forEach((uv,i)=>{
         for(let ch=0;ch<3;ch++)sum[ch]+=c[ch];
         n++;
     }
-    if(n<(i===6||i===7||i===8 ? 3 : 7))return;
+    if(n<(i===6||i===7||i===8||i===17 ? 3 : 7))return;
     const start=(y*side*tiles.length+i*side+x)*4;
     for(let ch=0;ch<3;ch++)pixels[start+ch]=Math.round(sum[ch]/n);
     pixels[start+3]=255;

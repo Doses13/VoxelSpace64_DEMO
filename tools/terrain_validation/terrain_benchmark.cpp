@@ -145,7 +145,7 @@ int main(int argc, char **argv)
     {
         const std::string mapName = argc > 1 ? argv[1] : "dfg3";
         const UINT width = argc > 2 ? std::stoul(argv[2]) : 1280, height = argc > 3 ? std::stoul(argv[3]) : 720;
-        const std::filesystem::path folder = argc > 4 ? argv[4] : "tools/terrain_validation/column_results";
+        const std::filesystem::path folder = argc > 4 ? argv[4] : "outputs/terrain_validation/column_results";
         require(argc <= 5 || std::string(argv[5]) != "segments", "The non-cooperative segment renderer has been removed");
         const bool cooperativeComparison = argc > 5 && std::string(argv[5]) == "cooperative";
         const bool appearanceComparison = argc > 5 && std::string(argv[5]) == "appearance";

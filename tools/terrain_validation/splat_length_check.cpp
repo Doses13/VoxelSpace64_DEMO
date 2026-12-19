@@ -213,7 +213,7 @@ int main(int argc,char** argv)
         Buffer lengthConstants(g,512,256); lengthConstants.SetData(generation.data(),sizeof(generation));
         Buffer drawConstants(g,256,256);
         bool first=true; size_t failures=0;
-        const std::filesystem::path folder=argc>1?argv[1]:"tools/terrain_validation/splat_length_results";
+        const std::filesystem::path folder=argc>1?argv[1]:"outputs/terrain_validation/splat_length_results";
         std::filesystem::create_directories(folder);
         for(float diagonal:{0.f,.35f})
         {

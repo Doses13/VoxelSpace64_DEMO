@@ -21,6 +21,7 @@ namespace ezD3D12
         case TextureFormat::R8_UNorm: nativeFormat = DXGI_FORMAT_R8_UNORM; m_bytesPerPixel = 1; break;
         case TextureFormat::R8_UInt: nativeFormat = DXGI_FORMAT_R8_UINT; m_bytesPerPixel = 1; break;
         case TextureFormat::R16_UNorm: nativeFormat = DXGI_FORMAT_R16_UNORM; m_bytesPerPixel = 2; break;
+        case TextureFormat::RG16_Float: nativeFormat = DXGI_FORMAT_R16G16_FLOAT; m_bytesPerPixel = 4; break;
         case TextureFormat::Depth32:
         case TextureFormat::R32_Float: nativeFormat = DXGI_FORMAT_R32_FLOAT; m_bytesPerPixel = 4; break;
         case TextureFormat::RGBA8_UNorm: nativeFormat = DXGI_FORMAT_R8G8B8A8_UNORM; m_bytesPerPixel = 4; break;

@@ -123,7 +123,7 @@ target.
 
 The benchmark stores CPU timings, sample/query counts, traversal flags, camera
 positions and storage sizes in
-`tools/terrain_validation/column_results/{720p-final,1080p-final}/timings.csv`.
+`outputs/terrain_validation/column_results/{720p-final,1080p-final}/timings.csv`.
 Those folders also contain overview and near-ground PNG captures. The older
 `720p` folder records an earlier, unsegmented implementation and is not the
 final comparison above. Reproduction commands are in the validation README.
@@ -188,7 +188,7 @@ Cooperative traversal was not part of this segment experiment; its subsequent
 implementation and comparison are below.
 
 Full rounds, timing ranges, counters, PNGs and image comparisons are saved in
-`tools/terrain_validation/column_results/segments-1080p/`. Reproduce and analyze
+`outputs/terrain_validation/column_results/segments-1080p/`. Reproduce and analyze
 with the commands in the validation README.
 
 ## Cooperative traversal
@@ -250,7 +250,7 @@ static captures across reused frame slots. No D3D12 error/corruption messages
 were reported. The original sweep passes the expanded checks too.
 
 Saved rounds, image comparisons and captures are under
-`tools/terrain_validation/column_results/cooperative-1080p/`.
+`outputs/terrain_validation/column_results/cooperative-1080p/`.
 
 ## Aggressive cooperative tuning experiment (sampling change reverted)
 
@@ -296,7 +296,7 @@ Near-ground height samples fall from 850,528 to 198,688; bounds queries fall
 from 215,466 to 27,236. No traversal budget was exhausted. These timings cover
 warm rendering commands before Present, not application FPS. Timing ranges,
 CPU times, all intermediate variants and counters are saved in
-`tools/terrain_validation/column_results/tuning-final-1080p/`.
+`outputs/terrain_validation/column_results/tuning-final-1080p/`.
 
 The larger step intentionally changes appearance. Across the four captures,
 mean absolute RGB difference versus the untuned path is 1.59–5.26 on the
@@ -338,6 +338,6 @@ GPU milliseconds, median of three round medians using the same protocol:
 | Downward/roll | 0.532 | 0.305 |
 
 Saved comparisons and captures are under
-`tools/terrain_validation/column_results/appearance-restored-1080p/`. Benchmark
+`outputs/terrain_validation/column_results/appearance-restored-1080p/`. Benchmark
 mode `appearance` compares only the frozen baseline and production shaders,
 using the same shader-variant directory as `tuning`.

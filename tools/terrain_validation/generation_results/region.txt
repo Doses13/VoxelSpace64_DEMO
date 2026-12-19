@@ -1,2 +1,0 @@
-514 514
-seed=12345, origin=(-256,-256)m, spacing=2m, 1-texel border

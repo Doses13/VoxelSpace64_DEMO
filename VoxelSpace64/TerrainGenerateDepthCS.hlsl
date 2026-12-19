@@ -3,16 +3,16 @@
 RWByteAddressBuffer heights : register(u0);
 RWByteAddressBuffer waterHeights : register(u1);
 RWByteAddressBuffer clearances : register(u2);
-float GenerateHeight(float2 p,out float water,out float clearance)
+float GenerateHeight(float2 p,out float water,out float2 section)
 {
-    clearance=0;
+    section=0;
     water=seaLevel;
     if(landCoverage<=0) return seaLevel-seaFloorDepth;
     float2 warp=float2(Fractal(p/(maxRadius*.8),311),Fractal(p/(maxRadius*.8),479));
     float2 q=p+warp*(maxRadius*domainWarp);
     int2 cell=int2(floor(q/islandSpacing));
     float coast=Fractal(p/(maxRadius*.17),91),growth=sqrt(landCoverage/.25);
-    float shape=0,peak=0,type=0,normalizedDistance=1;
+    float runner=0,shape=0,peak=0,type=0,normalizedDistance=1;
     float shoreRadius=minRadius,cove=0,seaCliff=0;
     float2 islandLocal=0; int2 islandRegion=0; uint islandSalt=0;
     float nominalRadius=0;
@@ -40,6 +40,7 @@ float GenerateHeight(float2 p,out float water,out float clearance)
             float2 delta=q-islandCenter;
             float2 local=float2(dot(delta,axis)/islandElongation,dot(delta,perp));
             float d=length(local)/max(radius,.001),weight=saturate(1-d);
+            runner=max(runner,min(shape,weight));
             if(weight>shape)
             {
                 shape=weight; normalizedDistance=d;
@@ -60,6 +61,10 @@ float GenerateHeight(float2 p,out float water,out float clearance)
             }
         }
     }
+    // Fade competing island profiles into a common low saddle instead
+    // of switching cliff exposure and peak heights at a hard seam.
+    float separate=1-smoothstep(.015,.13,runner)*(1-smoothstep(0,.12,shape-runner));
+    if(padding&8) { cove*=separate; seaCliff*=separate; }
     // Recess the cove shoreline slightly instead of merely recoloring a cliff.
     shape-=cove*min(.065,beachWidth*.35/max(shoreRadius,1))*(1-smoothstep(.25,.55,shape));
     shape=lerp(shape,1,smoothstep(.85,1,landCoverage));
@@ -75,7 +80,13 @@ float GenerateHeight(float2 p,out float water,out float clearance)
     [branch] if (padding&8)
     {
         result=ArchipelagoHeight(p,(shape-.2)*shoreRadius,shoreRadius,peak,core,
-            type,cove,seaCliff,normalizedDistance,clearance);
+            type,cove,seaCliff,normalizedDistance,section);
+        if(separate<1)
+        {
+            float saddle=lerp(-seaFloorDepth,0,smoothstep(0,.2,shape))+core*islandHeight*.16;
+            result=lerp(saddle,result,separate);
+        }
+        CutRiver(p,islandLocal,islandRegion,islandSalt,nominalRadius,islandPeak,result,water);
     }
     else
     {
@@ -112,7 +123,10 @@ float GenerateHeight(float2 p,out float water,out float clearance)
     float approach=1-smoothstep(width,width*4,max(inland,0));
     result=lerp(result,gentle,cove*approach);
     }
-    [branch] if(lakeChance>0 && nominalRadius>=lakeMinIslandRadius)
+    // Drainage-enabled islands already include their own source and
+    // overflow lakes. An independent bowl here could sever a channel.
+    bool rivers=(padding&8) && nominalRadius>=1850 && islandPeak>=100;
+    [branch] if(!rivers && lakeChance>0 && nominalRadius>=lakeMinIslandRadius)
     {
         [unroll] for(uint basin=0;basin<3;++basin)
         {
@@ -124,7 +138,7 @@ float GenerateHeight(float2 p,out float water,out float clearance)
             float radius=min(lerp(lakeMinRadius,lakeMaxRadius,pow(Random(islandRegion,salt+2),4)),nominalRadius*.13);
             float2 delta=islandLocal-center;
             float r=length(delta)/radius;
-            if(r>2.2) continue;
+            if(r>((padding&8) ? 4.3 : 2.2)) continue;
             r*=1+.12*Fractal(delta/(radius*.65),salt+3);
             float plane=islandPeak*lerp(lakeElevationMin,lakeElevationMax,Random(islandRegion,salt+4));
             float depth=min(lakeDepth*lerp(.5,1.5,Random(islandRegion,salt+5)),radius*.2);
@@ -137,7 +151,20 @@ float GenerateHeight(float2 p,out float water,out float clearance)
             }
             // A raised dry rim hides the transition back to the surrounding
             // terrain and to the sea-level water value outside this basin.
-            result=lerp(result,bowl,1-smoothstep(1.25,1.85,r));
+            float basinWeight=1-smoothstep(1.25,1.85,r);
+            if(padding&8)
+            {
+                float bank=max(0,r-1.18)*radius;
+                float toe=plane+.39*depth+bank*(.25+.12*Noise(p/137,2421));
+                bowl=lerp(bowl,toe,smoothstep(1.18,1.6,r));
+                basinWeight=1-smoothstep(1.18,3.2,r);
+            }
+            result=lerp(result,bowl,basinWeight);
+            if(section.y>0)
+            {
+                section.y=lerp(section.y,bowl,basinWeight);
+                section.x*=1-basinWeight;
+            }
             water=max(water,seaLevel+plane*(1-smoothstep(1.25,1.75,r)));
         }
     }
@@ -147,9 +174,13 @@ float GenerateHeight(float2 p,out float water,out float clearance)
 void CSMain(uint3 id : SV_DispatchThreadID)
 {
     if(any(id.xy>=outputSize)) return;
-    float water,clearance;
+    float water; float2 section;
     uint address=((padding&2)?detailOffset:0)+id.y*rowPitch+id.x*4;
-    heights.Store(address,asuint(GenerateHeight(WorldPosition(id.xy),water,clearance)));
-    if(padding&16) clearances.Store(address,asuint(water>seaLevel?0:clearance));
+    heights.Store(address,asuint(GenerateHeight(WorldPosition(id.xy),water,section)));
+    if(padding&16)
+    {
+        if(water>seaLevel) section=0;
+        clearances.Store(address,f32tof16(section.x)|(f32tof16(section.y)<<16));
+    }
     waterHeights.Store(address,asuint(water));
 }

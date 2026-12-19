@@ -201,6 +201,7 @@
     <None Include="Planet.hlsli" />
     <None Include="Palette.hlsli" />
     <ClInclude Include="floraModels.h" />
+    <ClInclude Include="floraImpostors.h" />
     <None Include="Flora.hlsli" />
     <None Include="TerrainBiomes.hlsli" />
     <None Include="ArchipelagoRelief.hlsli" />

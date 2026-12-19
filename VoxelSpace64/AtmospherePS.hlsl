@@ -19,7 +19,9 @@ Texture2D<float> depths : register(t1);
 Texture2D<float4> clouds : register(t2);
 Texture2D<float> shadow : register(t3);
 Texture2D<float> heights[15] : register(t4);
-Texture2D<float> clearances[15] : register(t19);
+Texture2D<float2> clearances[15] : register(t19);
+Texture2D<float> stages[15] : register(t34);
+Texture2D<float4> treeCover : register(t49);
 SamplerState wrapLinear : register(s0);
 SamplerState clampLinear : register(s1);
 
@@ -221,8 +223,9 @@ float RidgeShadow(float3 p,float dist,bool specular)
         // A ray below the overhang can still reach open sky.
         [branch] if(h>q.y && q.y>=sea && tile.z<=16)
         {
-            float gap=clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv,0);
-            if(gap>0 && q.y<sea+gap) h=sea;
+            float2 section=clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv,0);
+            float floorHeight=sea+max(0,section.y);
+            if(section.x>0 && q.y<floorHeight+section.x) h=floorHeight;
         }
         float bias=specular?.12:tile.z*.8;
         shade=max(shade,smoothstep(bias,bias+(specular?.28:.048*d+tile.z),h-q.y));
@@ -247,9 +250,8 @@ float3 SunColor()
 {
     return lerp(float3(1,.41,.137),float3(1,.963,.885),smoothstep(.03,.54,Sun.y));
 }
-float3 Land(float3 surface,float3 p,float shade,bool plant)
+float3 LitGround(float3 surface,float shade,float diffuse)
 {
-    float diffuse=plant ? .57 : saturate(dot(SurfaceNormal(p),Light));
     float direct=(1-shade)*Sunshine();
     float3 ambient=lerp(float3(.085,.138,.285),float3(.245,.203,.303),Twilight());
     ambient=lerp(ambient,float3(.455,.59,.724),Day());
@@ -265,6 +267,14 @@ float3 Land(float3 surface,float3 p,float shade,bool plant)
     return color;
 }
 
+float3 Land(float3 surface,float3 p,float shade,bool plant)
+{
+    // Soft green bounce helps the understory retain leaf detail in deep shade.
+    float3 bounce=surface*float3(.23,.29,.13)*shade*Day();
+    return LitGround(surface,shade,plant ? .57 : saturate(dot(SurfaceNormal(p),Light)))+
+        bounce*(plant ? 1 : .48);
+}
+
 // Rock bands follow the world, including through a camera chunk rebase.
 // Slightly warped strata break up the vertical stretch of a column face.
 float StoneNoise(float2 p)
@@ -276,7 +286,114 @@ float StoneNoise(float2 p)
     float4 h=float4(n>>8)*(1./16777216.);
     return lerp(lerp(h.x,h.y,f.x),lerp(h.z,h.w,f.x),f.y);
 }
-float3 CoastalRock(float3 p,float shade,float4 surface)
+// Integrate local humidity over the distant scene. The volume uses
+// world-space canopy, stream levels and the cached sun visibility. No
+// camera-facing fog planes, history buffer or per-frame shadow refresh.
+float3 HumidAir(float3 color,float3 ray,float distance,float cloud,uint lane)
+{
+    // All four pixels share the same ray, but each clips the scattered
+    // light at its own depth. Keep the quad together across sky edges.
+    float farthest=max(max(QuadReadLaneAt(distance,0),QuadReadLaneAt(distance,1)),
+                       max(QuadReadLaneAt(distance,2),QuadReadLaneAt(distance,3)));
+    if(farthest<.5 || eye.y<sea-2) return color;
+    uint lod=min(5u,levelCount-1);
+    float4 tile=levels[lod];
+    float2 uv0=((eye.xz-tile.xy)/tile.z+.5)/tile.w;
+    float ground=heights[lod].SampleLevel(clampLinear,uv0,0);
+    float eyeHeight=eye.y-ground;
+    if(eyeHeight>102 || (eye.y<sea+2 && ray.y<0)) return color;
+    float range=min(61,farthest);
+    float2 lead=float2(6.5/(tile.z*tile.w),0);
+    float3 sunPos=mul(float4(eye,1),shadowMatrix).xyz;
+    float3 sunStep=mul(float4(ray,0),shadowMatrix).xyz;
+    float3 scatter=0;
+    float transmission=1;
+    float sunlit=smoothstep(.01,.29,Sun.y)*(1-cloud*.89);
+    float forward=pow(Facing(ray),4);
+    float3 warm=lerp(float3(1,.51,.22),float3(1,.954,.69),smoothstep(.03,.54,Sun.y));
+    float3 ambient=lerp(float3(.036,.068,.132),float3(.205,.49,.46),Day());
+    float2 projection=Sun.xz/max(.23,Sun.y);
+    float2 drift=time*float2(.47,.29);
+    // Interleave 16 quadratic samples across each 2x2 pixel quad.
+    [loop] for(uint group=0;group<4;group++)
+    {
+        float t=(group*4+lane+.5)/16;
+        float d=range*t*t;
+        float ds=range*t/8;
+        float3 p=eye+d*ray;
+        float2 uv=((p.xz-tile.xy)/tile.z+.5)/tile.w;
+        float bed=heights[lod].SampleLevel(clampLinear,uv,0);
+        float stage=stages[lod].SampleLevel(clampLinear,uv,0);
+        float y=max(0,p.y-max(bed,stage));
+        float forest=treeCover.SampleLevel(clampLinear,uv,0).a;
+        float canopy=smoothstep(.05,.48,forest)*(1-smoothstep(5,24,y));
+        float spray=0;
+        if(stage>sea+.3 && bed<stage+.55 && y<9)
+        {
+            float high=max(max(stages[lod].SampleLevel(clampLinear,uv+lead,0),
+                               stages[lod].SampleLevel(clampLinear,uv-lead,0)),
+                           max(stages[lod].SampleLevel(clampLinear,uv+lead.yx,0),
+                               stages[lod].SampleLevel(clampLinear,uv-lead.yx,0)));
+            spray=smoothstep(1.4,8,high-stage)*(1-smoothstep(.8,8,y));
+        }
+        float4 medium=0;
+        if(canopy+spray>.001 && all(uv>0) && all(uv<1))
+        {
+            float2 world=p.xz+offset;
+            float wisp=StoneNoise((world-drift)*.135+float2(.06,.17)*p.y);
+            float billow=StoneNoise((world+drift*1.7)*.41+float2(.33,-.23)*(p.y-time*.68));
+            float fog=canopy*(.014+.051*exp2(-y*.58))*(.18+1.5*wisp);
+            float plume=spray*(.048+.33*wisp*billow);
+            float visible=0;
+            if(shadowEnabled && canopy>.01 && sunlit>0)
+            {
+                // Integrate between actual leaf shadows to expose beams.
+                [unroll] for(int k=-1;k<=1;k++)
+                {
+                    float3 q=sunPos+sunStep*(d+ds*k/3);
+                    float2 tex=q.xy*float2(.5,-.5)+.5;
+                    // A load outside the cached tile returns zero, which
+                    // would otherwise count as a fully sunlit opening.
+                    float shadowZ=shadow.Load(int3(clamp(int2(tex*2048),0,2047),0));
+                    float edge=max(abs(q.x),abs(q.y));
+                    float valid=(1-smoothstep(.90,1,edge))*step(0,q.z)*step(q.z,1);
+                    visible+=valid*smoothstep(-.0007,.0001,q.z-shadowZ)/3;
+                }
+            }
+            // Project gaps in the high leaves along the sun. This models
+            // partial transmission through the opaque 32 px leaf cutouts.
+            float2 aperture=world-projection*p.y;
+            float holes=StoneNoise(aperture*.245)+.24*StoneNoise(aperture*.71);
+            float filtered=smoothstep(.76,1.06,holes)*.42;
+            float beam=lerp(filtered,1,visible)*sunlit*(1.24+4.15*forward);
+            // Keep the contrast between gaps and shade in thin air.
+            float3 tint=ambient+warm*beam;
+            float3 spindrift=lerp(float3(.08,.15,.25),float3(.73,.94,1),Day());
+            tint=lerp(tint,spindrift,saturate(plume/max(.0001,plume+fog)));
+            medium=float4(tint,fog+plume);
+        }
+        [unroll] for(uint k=0;k<4;k++)
+        {
+            float4 sampleAir=QuadReadLaneAt(medium,k);
+            float u=(group*4+k)/16.;
+            float segment=clamp(distance-range*u*u,0,range*(2*u+1./16)/16);
+            float extinction=1-exp2(-sampleAir.w*segment);
+            scatter+=transmission*extinction*sampleAir.rgb;
+            transmission*=1-extinction;
+        }
+    }
+    // Forward scattering can amplify a gap over fivefold. Roll off only
+    // the accumulated light, leaving the surface and faint shafts intact.
+    float3 surface=color*transmission;
+    float3 room=max(0,1-surface);
+    float3 knee=min(.14,room*.4);
+    float3 width=max(.001,min(room-knee,float3(.50,.48,.38)));
+    float3 excess=max(0,scatter-knee);
+    scatter=min(scatter,knee)+width*(1-exp(-excess/width));
+    return lerp(color,surface+scatter,1-smoothstep(64,102,eyeHeight));
+}
+
+float3 LayerRock(float3 p,float shade,float4 surface)
 {
     float3 q=p;
     q.y+=GroundDrop(p.xz);
@@ -295,22 +412,40 @@ float3 CoastalRock(float3 p,float shade,float4 surface)
     stone*=.66+.38*crack+.16*grain;
     stone*=.77+.23*smoothstep(.01,.16,frac(band*.24));
     stone*=.55+.45*smoothstep(1,8,y+grain);
+    // Pale beds and hanging moss on the fractured walls of the inland stacks.
+    float ledge=StoneNoise(float2(band/29,fault*6));
+    float vine=StoneNoise(world/17);
+    float moss=smoothstep(.655,.91,.54*ledge+.27*vine+.15*crack+.16*grain);
+    stone*=.88+.39*ledge;
+    stone=lerp(stone,float3(.17,.40,.084)*(.66+.74*vine),moss);
+    [branch] if(surface.a<.9863)
+    {
+        float2 step=float2(max(1,2/tile.z)/tile.w,0);
+        float dx=clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv+step,0).y-
+                 clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv-step,0).y;
+        float dz=clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv+step.yx,0).y-
+                 clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv-step.yx,0).y;
+        float3 normal=normalize(float3(-dx,2*max(2,tile.z),-dz));
+        float3 turf=lerp(float3(.12,.42,.08),float3(.57,.78,.105),crack);
+        return LitGround(lerp(stone,turf,smoothstep(.41,.74,normal.y)),shade,saturate(dot(normal,Light)));
+    }
     [branch] if(surface.a<.9902)
     {
         // Scattered sky and turquoise light returned from the lagoon.
         float2 step=float2(max(1,1.7/tile.z)/tile.w,0);
-        float dx=clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv+step,0)-
+        float2 sx=clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv+step,0)-
                  clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv-step,0);
-        float dz=clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv+step.yx,0)-
+        float2 sz=clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv+step.yx,0)-
                  clearances[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv-step.yx,0);
+        float dx=sx.x+sx.y,dz=sz.x+sz.y;
         float3 normal=normalize(float3(dx,-2*max(1.7,tile.z),dz));
         float bounce=saturate(.3-.6*normal.y+.14*crack);
-        float3 indirect=stone*float3(.16,.215,.31)+bounce*float3(.008,.078,.088)*exp(-.016*max(y,0));
+        float3 indirect=stone*float3(.24,.31,.40)+bounce*float3(.008,.078,.088)*exp(-.016*max(y,0));
         return indirect*(.19+.81*Day())+stone*SunColor()*.65*saturate(dot(normal,Light))*Sunshine()*(1-shade);
     }
     float3 normal=SurfaceNormal(p);
-    float cover=smoothstep(.46,.82,normal.y)*smoothstep(8,42,y);
-    return Land(lerp(stone,surface.rgb,cover),p,shade,false);
+    float cover=smoothstep(.31,.73,normal.y)*smoothstep(8,42,y);
+    return LitGround(lerp(stone,surface.rgb,cover),shade,saturate(dot(normal,Light)));
 }
 
 
@@ -336,7 +471,7 @@ float4 Reflection(float3 delta,float3 reflected,float dist)
             {
                 float3 onLand=Unproject(float2(hit.xy)+.5,z);
                 float3 p=eye+onLand;
-                float3 color=object.a<.994 ? CoastalRock(p,CloudShadow(p)*.79,object) : Land(object.rgb,p,CloudShadow(p)*.79,object.a<.999);
+                float3 color=object.a<.994 ? LayerRock(p,CloudShadow(p)*.79,object) : Land(object.rgb,p,CloudShadow(p)*.79,object.a<.999);
                 color=Haze(color,p,normalize(onLand),length(onLand));
                 float fade=smoothstep(0,.055,min(min(uv.x,1-uv.x),min(uv.y,1-uv.y)));
                 return float4(color,fade);
@@ -344,6 +479,83 @@ float4 Reflection(float3 delta,float3 reflected,float dist)
         }
     }
     return 0;
+}
+
+// The stream stage is generated alongside the bed. Read its gradient
+// in metres per metre so cascades remain white across LOD changes.
+float2 Current(float3 p,out float impact)
+{
+    uint lod=HeightLevel(p);
+    float4 tile=levels[lod];
+    float2 uv=((p.xz-tile.xy)/tile.z+.5)/tile.w;
+    float reach=max(.48,tile.z);
+    float2 d=float2(reach/(tile.z*tile.w),0);
+    float dx=stages[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv+d,0)-
+             stages[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv-d,0);
+    float dz=stages[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv+d.yx,0)-
+             stages[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv-d.yx,0);
+    float2 r=float2(4.6/(tile.z*tile.w),0);
+    float high=max(max(stages[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv+r,0),
+                       stages[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv-r,0)),
+                   max(stages[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv+r.yx,0),
+                       stages[NonUniformResourceIndex(lod)].SampleLevel(clampLinear,uv-r.yx,0)));
+    impact=smoothstep(1.6,9,high-p.y-GroundDrop(p.xz));
+    return -float2(dx,dz)/(2*reach);
+}
+
+float Surf(float2 world,float depth,float crest)
+{
+    // Two scrolling noise textures tear the breaker into irregular lace.
+    // Depth contours make the wash bend around the actual coastline.
+    float2 uv=floor(world*13)/13;
+    float wash=time*.37;
+    float broad=StoneNoise(uv*.45+float2(-wash,wash*.39));
+    float fine=StoneNoise(uv*2.5+float2(wash,-wash*.93));
+    float phase=depth*2.28+time*.24+crest*.055+.12*broad+.06*fine;
+    float front=abs(frac(phase)-.5);
+    float breaker=1-smoothstep(.036,.106,front);
+    float lace=1-smoothstep(.025,.105,abs(.54-fine*.68-broad*.32));
+    float edge=1-smoothstep(.012,.083,depth+.076*crest-.047*broad+.038*fine);
+    return saturate(edge+(breaker*(.43+.74*fine)+.76*lace*(1-smoothstep(.10,.37,front)))*
+        (1-smoothstep(.18,.94,depth)));
+}
+
+// Carry the thin leading edge of a wave up the damp beach in shading
+// only. Both sides evaluate the same signed depth and moving wave front.
+float3 Swash(float3 color,float3 p,float depth,float dist,float shade)
+{
+    if(abs(depth)>.23 || dist>225) return color;
+    float2 world=p.xz+offset;
+    float curl=StoneNoise(world*.37+time*.27);
+    float wash=.021+.014*sin(time*1.62+curl*3.7)+.012*sin(time*.94+dot(world,float2(.14726,.07363)));
+    float edge=depth+wash;
+    float water=smoothstep(-.012,.014,edge);
+    float bubbles=StoneNoise(world*2.23+time*.84);
+    float froth=(1-smoothstep(.004,.024,abs(edge)))*(.47+.53*bubbles);
+    float3 light=lerp(float3(.35,.48,.62),float3(.98,1,.94),Day())*(1-.32*shade);
+    float3 swash=lerp(color*.81,float3(.57,.92,.88)*light,water);
+    swash=lerp(swash,light,froth);
+    float blend=(1-smoothstep(.01,.083,depth))*smoothstep(-.036,-.005,edge);
+    return lerp(color,swash,blend*(1-smoothstep(90,225,dist)));
+}
+
+float3 Cascade(float3 p,float2 flow,float grade,float3 stream,float shade)
+{
+    float2 world=p.xz+offset;
+    float height=p.y+GroundDrop(p.xz)-sea;
+    // Use a fixed projection on vertical sheets so neighbouring strips
+    // share their streaks even when the direction changes across the lip.
+    float x=dot(world,float2(.814,.581));
+    float v=height+time*13;
+    float strands=StoneNoise(float2(x*2.4,v*.23));
+    float veil=StoneNoise(float2(x*.77,v*.11));
+    float drops=StoneNoise(float2(x*6,height*1.5+time*17));
+    float froth=saturate(.15+.73*strands+.74*veil+.35*drops-.34);
+    float3 white=lerp(float3(.09,.49,.55),float3(.94,1,.99),froth);
+    white*=lerp(float3(.12,.19,.31),float3(.98,1,1),Day())*(1-.34*shade);
+    float streak=StoneNoise((world-flow*time*2.35)*1.2);
+    stream=lerp(stream,white,smoothstep(.63,.93,streak)*smoothstep(.025,.18,grade)*.58);
+    return lerp(stream,white,smoothstep(.35,1.55,grade));
 }
 
 float3 Water(float3 bed,float depth,float3 p,float3 ray,float dist,float2 screen,float shade,float cloud,float plant)
@@ -374,9 +586,12 @@ float3 Water(float3 bed,float depth,float3 p,float3 ray,float dist,float2 screen
     float fresnel=.12+.40*pow(grazing,3.2);
     float3 water=bed*float3(.92,1.17,1.23)+float3(.004,.06,.125);
     water*=1+(.085*crest+.071*ripple)*amplitude*near;
-    float foam=1-smoothstep(.08,.18,depth+.08*crest+.07*ripple);
+    bool inland=p.y+GroundDrop(p.xz)>sea+.42;
+    float foam=.63*(1-smoothstep(.015,.083,depth+.078*crest+.067*ripple));
     foam=max(foam,.59*step(.89,crest+ripple*.44)*(1-smoothstep(.5,2.6,depth)))*near;
-    foam=max(foam,.75*(1-smoothstep(.02,.47,depth)));
+    if(!inland && depth<1 && near>0)
+        foam=max(foam,Surf(p.xz+offset,depth,crest)*near);
+    foam=max(foam,.25*(1-smoothstep(.02,.24,depth)));
     water=lerp(water,float3(.89,1,.96),foam);
     float3 tint=lerp(float3(.12,.155,.24),float3(.32,.554,.589),Twilight());
     water*=lerp(tint,1,Day())*lerp(1,float3(.52,.71,.82),shade);
@@ -393,7 +608,20 @@ float3 Water(float3 bed,float depth,float3 p,float3 ray,float dist,float2 screen
         float transmission=(1-hit.a)*clear*(1-cloud)*(1-plant)*(1-RidgeShadow(p,dist,true));
         water+=glint*transmission*float3(1,.80,.29)*smoothstep(-.01,.027,Sun.y);
     }
-    return water;
+    if(inland && dist<2000)
+    {
+        float impact;
+        float2 current=Current(p,impact);
+        float grade=length(current);
+        if(grade>.02) water=Cascade(p,current/grade,grade,water,shade);
+        if(impact>0)
+        {
+            float foam=StoneNoise((p.xz+offset)*2.66+time*1.41);
+            float3 churning=float3(.74,.95,.97)*(.74+.34*foam)*(.2+.8*Day())*(1-.53*shade);
+            water=lerp(water,churning,(1-smoothstep(.4,1.4,grade))*impact*(.31+.67*foam));
+        }
+    }
+    return inland ? water : Swash(water,p,depth,dist,shade);
 }
 
 float4 PSMain(float4 screen:SV_POSITION):SV_TARGET
@@ -402,12 +630,15 @@ float4 PSMain(float4 screen:SV_POSITION):SV_TARGET
     float depth=depths.Load(texel);
     float4 surface=scene.Load(texel);
     float3 color=surface.rgb;
+    float airDistance=61,airCloud=0;
     if(lighting && depth==0)
     {
         float pixel=max(1,round(viewport.y/360));
         float2 uv=(floor(screen.xy/pixel)+.5)*pixel;
         float clear;
-        color=Sky(eye,normalize(Unproject(uv,.5)),false,clear);
+        float3 ray=normalize(Unproject(uv,.5));
+        color=Sky(eye,ray,false,clear);
+        airCloud=CloudShadow(eye);
     }
     else if(lighting)
     {
@@ -423,9 +654,22 @@ float4 PSMain(float4 screen:SV_POSITION):SV_TARGET
             float waterDepth=surface.a*255/40;
             color=Water(color,waterDepth*waterDepth,p,ray,dist,screen.xy,shade,cloud,plant);
         }
-        else if(surface.a<.994) color=CoastalRock(p,shade,surface);
-        else color=Land(color,p,shade,surface.a<.999);
+        else if(surface.a<.994) color=LayerRock(p,shade,surface);
+        else
+        {
+            color=Land(color,p,shade,surface.a<.999);
+            if(surface.a>.999 && dist<225)
+                color=Swash(color,p,sea-p.y-GroundDrop(p.xz),dist,shade);
+        }
+        airCloud=cloud;
+        airDistance=dist;
         color=Haze(color,p,ray,dist);
+    }
+    if(lighting)
+    {
+        uint2 pixel=uint2(screen.xy);
+        float3 direction=normalize(Unproject(float2(pixel & ~1u)+1,.5));
+        color=HumidAir(color,direction,airDistance,airCloud,(pixel.x&1)+2*(pixel.y&1));
     }
     return float4(DisplayColor(color,uint2(screen.xy)),1);
 }

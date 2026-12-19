@@ -40,6 +40,9 @@ namespace VS64
         CameraTravelMode travelMode=CameraTravelMode::Fly;
         float walkSpeed=1.4f;
         float eyeHeight=2.0f;
+        float crouchHeight=1.1f, crouchSpeed=.85f;
+        float jumpHeight=.48f, gravity=9.81f;
+        float bodyRadius=.30f, stepHeight=.35f, bobAmplitude=.009f;
         bool limitWalkSlope=true;
         float maxWalkSlopeDegrees=45.0f;
 
@@ -58,6 +61,14 @@ namespace VS64
         mutable ChunkCoordinate m_lastChunk{};
         const VoxelTerrain* m_walkingTerrain=nullptr;
         std::weak_ptr<const unsigned char> m_groundLifetime;
+        struct WalkState
+        {
+            WorldPosition feet{};
+            float vx=0,vz=0,vy=0,height=0,phase=0,stride=0,landing=0,suspension=0;
+            bool grounded=true;
+        };
+        mutable WalkState m_walk;
         mutable bool m_groundReady=false;
+        void StopWalking();
     };
 }

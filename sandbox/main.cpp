@@ -207,9 +207,10 @@ int WINAPI wWinMain(
 
 	VS64::Camera camera0;
 	VS64::CameraController cameraControls;
-	cameraControls.mouseSensitivity = 0.001f;
+	cameraControls.mouseSensitivity = 0.0005f;
 	cameraControls.moveSpeed = 100.0f;
-	cameraControls.walkSpeed = 3.0f;
+	cameraControls.walkSpeed = 2.0f;
+	cameraControls.eyeHeight = 1.72f;
 
 	// Above the coast of a major island, facing an elevated inland lake.
 	camera0.transform.position = { -48000.0f, 1400.0f, 16000.0f };
@@ -258,7 +259,8 @@ int WINAPI wWinMain(
 		if (paused) title+=L" paused";
 		title+=L"  |  ";
 		title+=L"8-bit RGB 332 + dither  |  Columns";
-		title+=cameraControls.travelMode==VS64::CameraTravelMode::Walk?L" - Walk":L" - Fly";
+		title+=terrain.getFloraReference()?L"  |  F9 full meshes (slow)":L"  |  F9 adaptive foliage";
+		title+=cameraControls.travelMode==VS64::CameraTravelMode::Walk?L" - Walk | Shift crouch, Space jump, Ctrl run":L" - Fly";
 		if(spawnSaved)title+=L" - Spawn saved";
 		if (bookmark) { title+=L" - "; title+=bookmark; }
 		if (!terrain.getAtmosphere()) title+=L" - Atmosphere off";
@@ -322,6 +324,11 @@ int WINAPI wWinMain(
 		if (shownMinute!=int(hours*60) || input.KeyPressed(VS64::Key::F8) ||
 			input.KeyPressed(VS64::Key::Home))
 			updateTitle();
+		if (input.KeyPressed(VS64::Key::F9))
+		{
+			terrain.setFloraReference(!terrain.getFloraReference());
+			updateTitle();
+		}
 		if (input.KeyPressed(VS64::Key::F6))
 		{
 			terrain.setAtmosphere(!terrain.getAtmosphere());

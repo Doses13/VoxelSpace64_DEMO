@@ -58,7 +58,7 @@ void PaintShelves(uint lane,bool singleWave,uint x,uint2 span,float r,
     }
     slabs[lane]=span;
     shelfR[lane]=r;
-    if(span.x<span.y) shelfColor[lane]=ColumnColor(coordinate,lod);
+    if(span.x<span.y) shelfColor[lane]=ColumnColor(coordinate,lod,0);
     GroupMemoryBarrierWithGroupSync();
     uint start=0;
     [loop] while(start<32)
@@ -191,8 +191,9 @@ void CSMain(uint3 group:SV_GroupID, uint lane:SV_GroupIndex)
         float r=min(radius+lane*step,end);
         float2 coordinate=(columnCamera.xz+direction*r)/columnScale;
         uint lod; float originDistance;
-        float2 slab;
-        float height=ColumnSurface(coordinate,lod,originDistance,slab);
+        float3 slab;
+        float canopy;
+        float height=ColumnSurface(coordinate,lod,originDistance,slab,canopy);
         float drop=(columnGenerated&16)?PlanetDrop(direction*r,asfloat(columnGeneratedPadding.y)):0;
         height-=drop;
         samples+=32; // Includes clamped duplicate endpoints in the last batch.
@@ -248,13 +249,21 @@ void CSMain(uint3 group:SV_GroupID, uint lane:SV_GroupIndex)
             pixel.gradient=r>beforeRadius?(height-beforeHeight)/(r-beforeRadius):0;
             pixel.intercept=height-pixel.gradient*r;
             pixel.radius=r;
-            // The floor below an opening is nine metres of submerged bed.
-            // At the rear wall the ground jumps from water back to the cap.
-            // That last exposed strip belongs to the recess, not the grass above.
-            if(any(slab!=0)) pixel.color=(WaterCode(9)<<24)|0x004c3619u;
+            if(slab.z>0)
+            {
+                // Ledges below a crown have their own surface slope.
+                pixel.color=0xfb69798du;
+            }
+            else if(slab.z<0) pixel.color=(WaterCode(9)<<24)|0x004c3619u;
             else if(firstRow<columnSize.y && pixel.gradient>3 && beforeHeight<columnSeaLevel+1)
                 pixel.color=0xfc413b39u;
-            else pixel.color=ColumnColor(coordinate,lod);
+            // A projected rock wall can span a wet nearest texel and
+            // a dry interpolated height. Never stretch reef color up it.
+            else if((columnGenerated&8) && pixel.gradient>3 && canopy<.02 &&
+                    height+drop>columnSeaLevel+.35 &&
+                    columnWater[NonUniformResourceIndex(lod)].SampleLevel(columnLinear,GeneratedUV(coordinate,lod),0)<height+drop-.12)
+                pixel.color=0xfd485663u;
+            else pixel.color=ColumnColor(coordinate,lod,canopy);
         }
 #if VS64_COLUMN_COOPERATIVE_FILL
         uint newHorizon=min(horizon,lastTop);

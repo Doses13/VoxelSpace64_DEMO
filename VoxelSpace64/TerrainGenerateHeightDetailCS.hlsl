@@ -16,7 +16,11 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     float dz=(asfloat(baseHeights.Load(hi.y*rowPitch+id.x*4))-asfloat(baseHeights.Load(lo.y*rowPitch+id.x*4)))
         /((hi.y-lo.y)*spacing);
     float slope=length(float2(dx,dz));
-    float4 materials=GroundDetail(p,altitude,WaterAt(id.xy),slope);
+    float water=WaterAt(id.xy);
+    float4 materials=GroundDetail(p,altitude,water,slope);
+    // Fade geometry stamps over the swash zone while preserving dry-sand
+    // color detail. A tiny negative stamp must not create a water pocket.
+    float dry=(padding&8) ? smoothstep(.055,.46,height-water) : 1;
     if(!(padding&4))
         materials.w=max(materials.w,smoothstep(max(1,islandHeight*.35),max(2,islandHeight*.8),altitude)*.6);
     [loop] for(uint i=0;i<detailCount;++i)
@@ -24,7 +28,7 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         DetailLayer layer=detailLayers[i];
         float slopeFade=(layer.slopeMin<=0?1:smoothstep(layer.slopeMin-.1,layer.slopeMin+.1,slope))
             *(1-smoothstep(layer.slopeMax-.1,layer.slopeMax+.1,slope));
-        float weight=MaterialWeight(materials,layer.material)*LayerMask(layer,p,altitude)*slopeFade;
+        float weight=MaterialWeight(materials,layer.material)*LayerMask(layer,p,altitude)*slopeFade*dry;
         float fade=1-smoothstep(layer.tileMeters*.25,layer.tileMeters,lod0Spacing*sampleStep);
         if(weight*fade>0) height+=DetailSample(i,layer,p).x*layer.heightStrength*weight*fade;
     }

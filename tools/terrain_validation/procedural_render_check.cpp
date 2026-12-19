@@ -482,16 +482,120 @@ int main(int argc,char** argv)
             colors.insert(pixel[0]|(pixel[1]<<8)|(pixel[2]<<16));
         }
         require(colors.size()>4 && colors.size()<=256,"unexpected 8-bit color count");
-        camera.transform.SetWorldPosition(-43171,3,26252);
-        camera.transform.rotation={-.081f,5.14f,0};
-        largeTerrain.setTimeOfDay(14.f);
-        const auto arch=study();
-        require(arch==study(),"coastal column coverage drifted at rest");
+        const auto& lookout=IslandViews[1]; // Plunge pool
+        camera.transform.SetWorldPosition(lookout.x,lookout.y,lookout.z);
+        camera.transform.rotation={lookout.pitch,lookout.yaw,0};
+        largeTerrain.setTimeOfDay(9.f);
+        const auto waterfall=study();
+        require(waterfall==study(),"waterfall view drifted at rest");
+        auto waterfallBakes=renderer.flora->shadowUpdates;
+        largeTerrain.setWeatherTime(.43f);
+        require(waterfall!=study(),"waterfall did not animate");
+        largeTerrain.setWeatherTime(0);
+        require(waterfall==study() && renderer.flora->shadowUpdates==waterfallBakes,
+            "waterfall replay or cached shadow mismatch");
         checkChunkTranslation(largeScene);
-        camera.transform.SetWorldPosition(-43226,3,26282);
-        require(arch!=study(),"sea arch failed to open during approach");
-        camera.transform.SetWorldPosition(-43171,3,26252);
-        require(arch==study(),"coastal coverage changed after streaming");
+        camera.transform.SetWorldPosition(lookout.x+51,lookout.y+115,lookout.z-70);
+        require(waterfall!=study(),"waterfall flyover did not move");
+        camera.transform.SetWorldPosition(lookout.x,lookout.y,lookout.z);
+        require(waterfall==study(),"waterfall coverage changed after streaming");
+        // Look back at the forest beyond the old 438 m cutoff. F9 changes
+        // representation without moving the sites or rebaking the local sun.
+        camera.transform.SetWorldPosition(-42130,360,27375);
+        camera.transform.rotation={.21f,2.36f,0};
+        const auto distant=study();
+        const auto forestBakes=renderer.flora->shadowUpdates;
+        largeTerrain.setFloraReference(true);
+        const auto sourceTrees=study();
+        require(distant!=sourceTrees,"full-distance reference did not bypass baked views");
+        largeTerrain.setFloraDetailScale(.5f);
+        require(study()==sourceTrees,"LOD scale changed the full mesh reference");
+        largeTerrain.setFloraReference(false);
+        largeTerrain.setFloraDetailScale(1.f);
+        require(study()==distant && renderer.flora->shadowUpdates==forestBakes,
+                "switching foliage representation changed the site or shadow cache");
+        checkChunkTranslation(largeScene);
+        // A walking contact bends nearby foliage and asynchronously
+        // returns stems from the original plant sites, even behind us.
+        camera.transform.SetWorldPosition(-49182,84.18,16276.5);
+        camera.transform.rotation={-.03f,1.58f,0};
+        const auto untouched=study();
+        auto& walker=largeTerrain.m_walker;
+        walker.feet=camera.transform.GetWorldPosition();
+        walker.feet.local.y-=1.72f;
+        walker.height=1.72f;
+        walker.active=true;
+        bool moved=false;
+        for(int j=0;j<12;++j)
+        {
+            walker.feet.local.x+=.35f;
+            if(study()!=untouched) moved=true;
+        }
+        require(!walker.stems.empty(),"no nearby GPU trunk records");
+        require(moved,"player contact did not bend leaves");
+        walker.active=false;
+        require(study()==untouched,"foliage remained displaced in flight");
+        // Look into a morning shaft through the mango grove. The centre
+        // should retain the leaves behind the mist even under direct sun.
+        largeTerrain.setTimeOfDay(8.34f);
+        camera.transform.SetWorldPosition(-49176,85,16279);
+        camera.transform.rotation={-.2f,.76f,0};
+        const auto shafts=study();
+        size_t white=0;
+        for(UINT y=height/3;y<2*height/3;++y)
+        for(UINT x=width/4;x<3*width/4;++x)
+        {
+            const auto* p=&shafts[4*(size_t(y)*width+x)];
+            white+=p[0]>220 && p[1]>220 && p[2]>220;
+        }
+        require(white<size_t(width)*height/120,"light shafts washed out the mango grove");
+        // The same two-colour clearing at about 290 m (baked views) and
+        // 650 m (terrain coverage alone). The crop excludes sky and sea.
+        largeTerrain.setTimeOfDay(15.5f);
+        auto checkFlowers=[&](const auto& image,UINT divisor)
+        {
+            size_t pink=0,blue=0;
+            for(UINT y=3*height/8;y<5*height/8;++y)
+            for(UINT x=3*width/8;x<5*width/8;++x)
+            {
+                const auto* p=&image[4*(size_t(y)*width+x)];
+                pink+=p[0]>p[1]+50 && p[2]>p[1]+20;
+                blue+=p[2]>p[1]+40 && p[2]>p[0]+50;
+            }
+            const size_t minimum=size_t(width)*height/16/divisor;
+            require(pink>minimum && blue>minimum,"lost flower colony or petal pigment at distance");
+        };
+        const auto& glade=IslandViews[3];
+        camera.transform.SetWorldPosition(glade.x,glade.y,glade.z);
+        camera.transform.rotation={glade.pitch,glade.yaw,0};
+        const auto flowers=study();
+        checkFlowers(flowers,200);
+        largeTerrain.setFloraReference(true);
+        checkFlowers(study(),200);
+        largeTerrain.setFloraReference(false);
+        camera.transform.SetWorldPosition(-48291,322,16331);
+        checkFlowers(study(),5000);
+        camera.transform.SetWorldPosition(glade.x,glade.y,glade.z);
+        require(study()==flowers,"flowering hillside moved after streaming");
+        // Back away from the same mountain through the old 1.35 km cutoff,
+        // the crown blend, and beyond the last live thicket. Average over
+        // the centre of the cliff so RGB332 dithering cancels out.
+        largeTerrain.setTimeOfDay(9.5f);
+        camera.transform.rotation={.03f,0,0};
+        for(int z : {19000,18700,18400,18100,17800})
+        {
+            camera.transform.SetWorldPosition(-44350,800,z);
+            const auto cliff=study();
+            int64_t green=0, samples=0;
+            for(UINT y=3*height/8;y<5*height/8;++y)
+            for(UINT x=3*width/8;x<5*width/8;++x)
+            {
+                const auto* p=&cliff[4*(size_t(y)*width+x)];
+                green+=2*p[1]-p[0]-p[2];
+                ++samples;
+            }
+            require(green>20*samples,"cliff cover disappeared during pullback");
+        }
         ViewSunset(camera);
         largeTerrain.setTimeOfDay(17.78f);
         // Run the sandbox's actual F11 transition on this hidden window.
@@ -512,7 +616,7 @@ int main(int argc,char** argv)
             if (message->Severity<=D3D12_MESSAGE_SEVERITY_ERROR)
             { std::cerr<<message->pDescription<<'\n'; throw std::runtime_error("D3D12 validation error"); }
         }
-        std::cout<<"PASS: splats/columns, chunk crossings and translations, transforms, mesh depth, flora, shadows, wind, waves, solar replay, curvature, RGB888 terrain, RGB332 dithering, fullscreen restore, zero GPU errors\n";
+        std::cout<<"PASS: splats/columns, chunk crossings and translations, transforms, mesh depth, flora, contact bending, stem readback, flower colonies, distant foliage reference and replay, shadows, wind, waves, solar replay, curvature, RGB888 terrain, RGB332 dithering, fullscreen restore, zero GPU errors\n";
         DestroyWindow(hwnd); return 0;
     }
     catch (const std::exception& e) { std::cerr<<e.what()<<'\n'; return 1; }

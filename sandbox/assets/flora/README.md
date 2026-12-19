@@ -1,6 +1,6 @@
 # Plant textures
 
-The sandbox uses real plant photographs and scans at **32 × 32 texels per tile**. Keep point sampling and cutout alpha when adding plants. The uncompressed RGBA8 strip is 384 × 32 and requires no image library at runtime. Building VoxelSpace64 places it next to the shaders.
+The sandbox uses real plant photographs and scans at **32 × 32 texels per tile**. Keep point sampling and cutout alpha when adding plants. The uncompressed RGBA8 strip is 672 × 32 and requires no image library at runtime. Building VoxelSpace64 places it next to the shaders.
 
 ## Source photographs
 
@@ -17,6 +17,14 @@ The source pages identify these assets as CC0. The meshes in the engine are orig
 | Fern | [Fern 02, Poly Haven](https://polyhaven.com/a/fern_02) | fern_02_diff_1k.jpg and corresponding alpha |
 | Wet and dry tufts | [Grass Medium 01, Poly Haven](https://polyhaven.com/a/grass_medium_01) | grass_medium_01_diff_1k.jpg and grass_medium_01_dry_diff_1k.jpg |
 | Hardwood | [Island Tree 01, Poly Haven](https://polyhaven.com/a/island_tree_01) | island_tree_01_branches_diff_1k.jpg |
+| Stones | [Rock Boulder Dry, Poly Haven](https://polyhaven.com/a/rock_boulder_dry) | rock_boulder_dry_diff_1k.jpg |
+| Banana skin | [Bananas, Alexander Shulha](https://polyhaven.com/a/bananas) | bananas_diff_1k.jpg |
+| Fan foliage | [Pachira Aquatica 01](https://polyhaven.com/a/pachira_aquatica_01) | pachira_aquatica_01_leaves_diff_1k.jpg and corresponding alpha |
+| Petals | [Heliophila](https://polyhaven.com/a/flower_heliophila) | flower_heliophila_diff_1k.jpg and corresponding alpha |
+| Golden flower | [Gazania](https://polyhaven.com/a/flower_gazania) | flower_gazania_diff_1k.jpg and corresponding alpha |
+| Wide fern and split blade | Fern 02 and Calathea Orbifolia 01 above | Alternate crops |
+| Pineapple rind | [Pineapples at market](https://pxhere.com/en/photo/1039610) | 1039610.jpg |
+| Mango skin | [Ripening mangoes](https://pxhere.com/en/photo/975719) | 975719.jpg |
 
 ## Rebuilding the atlas
 

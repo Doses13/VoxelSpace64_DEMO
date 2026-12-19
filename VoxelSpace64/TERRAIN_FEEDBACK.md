@@ -81,23 +81,35 @@ Main binds `cameraControls.SetWalkingTerrain(&terrain)` once. **F5** toggles
 fly mode keeps the previous behavior, while walking projects movement onto the
 horizontal plane. Space/Shift remain vertical movement controls in fly mode.
 
-Walking defaults:
+The sandbox sets a 1.72 m standing eye height and walks at 1.65 m/s.
+Hold Control to run, hold Shift to crouch and press Space to jump.
+In flight, Space and Shift still control altitude. Walking uses yaw alone.
+The engine defaults are configurable on the controller.
 
 ```cpp
-cameraControls.walkSpeed = 1.4f; // m/s; Control still applies boostMultiplier.
+cameraControls.walkSpeed = 1.4f;
 cameraControls.eyeHeight = 2.0f;
+cameraControls.crouchHeight = 1.1f;
+cameraControls.jumpHeight = .48f;
+cameraControls.bobAmplitude = .009f;
 cameraControls.limitWalkSlope = true;
 cameraControls.maxWalkSlopeDegrees = 45.0f;
 ```
 
-Walking uses the public interpolated ground query. It keeps the camera at the
-configured eye height, checks movement in steps no longer than 0.25m, blocks
-steep uphill motion, and permits downhill or contour movement. Missing/stale data
-stops movement at the last valid position until fresh maps arrive; looking and
-switching back to fly remain available. `IsGroundReady()` reports whether there
-was valid ground under the camera at the last update. Walking limits delta time
-to 0.25s after a long stall. Ground following snaps vertically, including down
-cliffs; gravity, jumping and mesh/capsule collision are not implemented.
+The controller advances the feet in steps up to 1/120 s and caps stalled
+frames at 0.25 s. Missing terrain feedback holds the last valid position.
+Grounded travel advances the gait phase. Eye suspension, landing compression
+and sway affect the view independently of the body. Walking off a drop
+greater than 35 cm starts a fall. Water still uses the underlying bed.
+
+During walking, scatter collects up to 512 plant sites within 12 m,
+including sites behind the camera. An asynchronous readback supplies
+rotated, scaled trunk and branch segments for the next movement updates.
+The cache refreshes after 2 m of horizontal travel. Initial entry and
+teleports can briefly precede the first local collision data. Stem radii
+approximate the taper by averaging each segment's endpoints. Shrubs slow
+travel while the vertex shader bends foliage around the body and ten recent
+foot positions. Contact fades over 0.7 s and leaves the cached shadows alone.
 
 Generated terrain uses the feedback cache. Loaded terrain queries its existing
 CPU base image directly, without detail atlas heights. Both paths support upright
@@ -117,4 +129,4 @@ GPU strips versus bare base generation, nine-map automatic residency, source
 changes during generation, no stationary feedback work, and walking behavior.
 It requires the D3D12 debug layer and rejects GPU error/corruption messages.
 The diagnostic's `--timing` option records per-strip GPU samples. Saved results
-and their limits are in `../tools/terrain_validation/base_feedback_results/RESULTS.md`.
+and their limits are in `../outputs/terrain_validation/base_feedback_results/RESULTS.md`.

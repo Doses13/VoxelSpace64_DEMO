@@ -65,12 +65,18 @@ void walkChecks(HWND window)
     controller.Update(camera,input.State(),.1f);
     require(controller.IsGroundReady() && camera.transform.position.y==7,"walking eye height");
     key(VS64::Key::Space,true);controller.Update(camera,input.State(),.1f);
-    require(camera.transform.position.y==7,"walk mode used fly vertical input");key(VS64::Key::Space,false);
+    require(camera.transform.position.y>7.15f,"jump failed");key(VS64::Key::Space,false);
+    for(int i=0;i<15;++i)controller.Update(camera,input.State(),.1f);
+    require(std::abs(camera.transform.position.y-7)<.001f,"jump did not land");
+    key(VS64::Key::Shift,true);
+    for(int i=0;i<5;++i)controller.Update(camera,input.State(),.1f);
+    require(std::abs(camera.transform.position.y-6.1f)<.01f,"crouch height");
+    key(VS64::Key::Shift,false);
     for(size_t z=0;z<4;++z)for(size_t x=0;x<4;++x)terrain.m_heightmap[z*4+x]=uint8_t(x*10);
     camera.transform.SetWorldPosition(1,100,1);key(VS64::Key::D,true);
     controller.Update(camera,input.State(),.1f);require(camera.transform.position.x==1,"steep uphill was not blocked");
     controller.limitWalkSlope=false;controller.Update(camera,input.State(),.1f);
-    require(camera.transform.position.x>1.1f,"slope limit toggle had no effect");
+    require(camera.transform.position.x>1.05f && camera.transform.position.x<1.15f,"slope limit toggle had no effect");
     controller.limitWalkSlope=true;key(VS64::Key::D,false);key(VS64::Key::A,true);
     const float high=camera.transform.position.x;controller.Update(camera,input.State(),.1f);
     require(camera.transform.position.x<high,"downhill movement blocked");key(VS64::Key::A,false);
@@ -78,7 +84,18 @@ void walkChecks(HWND window)
     require(camera.transform.position.z>before,"contour movement blocked");key(VS64::Key::W,false);
     terrain.m_heightmap.assign(16,10);camera.transform.SetWorldPosition(1023.99,100,1);
     key(VS64::Key::D,true);controller.Update(camera,input.State(),.1f);
-    require(camera.getCurrentChunk().x==1 && camera.transform.position.y==7,"walking chunk crossing");key(VS64::Key::D,false);
+    require(camera.getCurrentChunk().x==1 && std::abs(camera.transform.position.y-7)<.02f,"walking chunk crossing");key(VS64::Key::D,false);
+    // A trunk 1 m ahead stops the body one combined radius short.
+    terrain.setFlora(true);
+    camera.transform.SetWorldPosition(1,7,1);
+    terrain.m_walker.origin=camera.transform.GetWorldPosition();
+    terrain.m_walker.stems={{{0,-1,1},{0,3,1},.2f}};
+    key(VS64::Key::W,true);
+    for(int i=0;i<15;++i) controller.Update(camera,input.State(),.1f);
+    require(std::abs(camera.transform.position.z-1.5f)<.01f,"walked through trunk");
+    key(VS64::Key::W,false);
+    terrain.setFlora(false);
+    controller.bobAmplitude=0;
     controller.ToggleMovementMode();require(controller.mode==VS64::CameraMovementMode::CameraUp,"Tab mode regression");
     controller.ToggleTravelMode();key(VS64::Key::Space,true);controller.Update(camera,input.State(),.1f);
     require(camera.transform.position.y>7,"fly mode did not restore vertical movement");key(VS64::Key::Space,false);
@@ -95,7 +112,7 @@ void walkChecks(HWND window)
     auto query=terrain.transform.GetWorldPosition();query.local.x+=2;query.local.z-=2;query.Normalize();
     auto ground=terrain.sampleGround(query);require(ground && ground->position.local.y==160,"chunk/scale/yaw ground query");
     terrain.transform.rotation.x=.1f;require(!terrain.sampleGround(query),"tilted heightfield was silently treated as upright");
-    input.Shutdown();std::cout<<"PASS: walk/fly, eye height, uphill/downhill/contour, slope toggle, chunks, missing/stale maps, transformed queries\n";
+    input.Shutdown();std::cout<<"PASS: walk/fly, jump, crouch, stem collision, eye height, uphill/downhill/contour, slope toggle, chunks, missing/stale maps, transformed queries\n";
 }
 int main(int argc,char** argv)
 {
@@ -110,8 +127,8 @@ int main(int argc,char** argv)
         std::ofstream report;
         if(timing)
         {
-            std::filesystem::create_directories("tools/terrain_validation/base_feedback_results");
-            report.open("tools/terrain_validation/base_feedback_results/timings.csv");report<<"chunk_x,chunk_z,first_row,rows,gpu_ms\n";
+            std::filesystem::create_directories("outputs/terrain_validation/base_feedback_results");
+            report.open("outputs/terrain_validation/base_feedback_results/timings.csv");report<<"chunk_x,chunk_z,first_row,rows,gpu_ms\n";
         }
         VS64::Renderer renderer;renderer.graphicsContext.EnableGPUTiming(timing);
         require(renderer.Initialize(window),"renderer initialization");renderer.SetVSync(false);
@@ -219,7 +236,7 @@ int main(int argc,char** argv)
         for(int frame=0;frame<8;++frame)
         {
             liveWalk.Update(camera,liveInput.State(),1.f/60);renderer.Render(scene,camera);waitGPU(g);renderer.PollTerrainFeedback();
-            require(camera.transform.position.y==-38,"rendered walking drifted from the exported surface");
+            require(std::abs(camera.transform.position.y+38)<=.01f,"head bob exceeded one centimetre");
         }
         require(camera.transform.GetWorldPosition().Difference(liveStart).z>.1,"walking did not advance over GPU-exported ground");
         liveInput.Shutdown();

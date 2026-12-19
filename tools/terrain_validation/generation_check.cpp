@@ -604,32 +604,106 @@ int main(int argc, char** argv)
         VS64::VoxelTerrain archipelago;
         ConfigureArchipelago(archipelago);
         const auto& islands=*archipelago.getGenerator();
-        // A section through the F4 inlet, at one metre spacing. Ensure the
-        // top stays walkable and a separate ceiling leaves a real opening.
-        VS64::TerrainGenerationRegion inlet{-43340*64,26170*64,320,240,6,true};
-        require(g.BeginFrame({0,0,0,1}),"begin coastal generation");
-        auto shelf=pipeline.Generate(islands,inlet);
-        auto solidRegion=inlet;
-        solidRegion.coastalShelves=false;
-        auto solid=pipeline.Generate(islands,solidRegion);
-        require(g.EndFrame(),"end coastal generation");
-        const auto crowns=readTexture(g,*shelf.height), gaps=readTexture(g,*shelf.length);
-        require(crowns==readTexture(g,*solid.height),"clearance pass changed the clifftop");
-        size_t openings=0;
-        for(size_t i=0;i<gaps.size();++i)
+        require(!islands.getDepthGenerator().coastalShelves && !islands.getDepthGenerator().pillarKarst,
+            "sandbox must use a single terrain surface");
+        VS64::TerrainGenerationRegion district{-49800*64,15800*64,768,768,7};
+        require(g.BeginFrame({0,0,0,1}),"begin canopy generation");
+        auto ground=pipeline.Generate(islands,district);
+        district.canopy=true;
+        auto forest=pipeline.Generate(islands,district);
+        require(g.EndFrame(),"end canopy generation");
+        require(readTexture(g,*ground.height)==readTexture(g,*forest.height),"canopy changed ground heights");
+        auto vegetation=readTexture(g,*forest.color);
+        size_t crowns=0;
+        for(auto rgba:vegetation) if((rgba>>24)>80) ++crowns;
+        require(crowns>1000,"missing forest canopy");
+        district.originX+=17*128; district.originZ-=9*128;
+        require(g.BeginFrame({0,0,0,1}),"begin canopy scroll");
+        pipeline.Update(islands,forest,district);
+        auto reference=pipeline.Generate(islands,district);
+        require(g.EndFrame(),"end canopy scroll");
+        require(readTexture(g,*forest.color)==readTexture(g,*reference.color),"canopy strip seam");
+        std::cout<<"Forest samples above 10 m: "<<crowns<<'\n';
+        // At half-metre spacing the same river crosses both sides of
+        // a steep step. Count adjacent wet samples, excluding bank edges.
+        VS64::TerrainGenerationRegion reach{-45728*64,20500*64,256,256,5};
+        require(g.BeginFrame({0,0,0,1}),"begin river generation");
+        auto river=pipeline.Generate(islands,reach);
+        require(g.EndFrame(),"end river generation");
+        const auto beds=readTexture(g,*river.height), stages=readTexture(g,*river.water);
+        size_t falls=0,flow=0;
+        for(size_t i=258;i<stages.size();++i)
         {
-            float gap=value(gaps[i]);
-            require(std::isfinite(gap) && gap>=0,"invalid coastal clearance");
-            if(gap>10 && value(crowns[i])>gap+5) ++openings;
+            float a=value(stages[i-258]),b=value(stages[i]);
+            if(b<1 || value(beds[i])>=b || value(beds[i-258])>=a) continue;
+            if(a-b>1.5f) ++falls;
+            if(a-b>.01f && a-b<.15f) ++flow;
         }
-        require(openings>100,"missing coastal slab");
-        inlet.originX+=17*64; inlet.originZ-=9*64;
-        require(g.BeginFrame({0,0,0,1}),"begin coastal scroll");
-        pipeline.Update(islands,shelf,inlet);
-        auto reference=pipeline.Generate(islands,inlet);
-        require(g.EndFrame(),"end coastal scroll");
-        require(readTexture(g,*shelf.length)==readTexture(g,*reference.length),"coastal strip seam");
-        std::cout<<"Coastal shelf samples with >10 m clearance: "<<openings<<'\n';
+        require(falls>24 && flow>500,"missing waterfall or flowing channel");
+        std::cout<<"River samples: "<<flow<<", cascade: "<<falls<<'\n';
+        // Trace wet neighbours from a head lake to the sea on each
+        // side of the island. Allow 1 cm of floating-point stage noise.
+        auto drainage=[&](int x,int z,int sx,int sz,bool fork) {
+            constexpr int side=1538; // 1 sample gutter, 2 m per sample
+            VS64::TerrainGenerationRegion area{x*64,z*64,side-2,side-2,7};
+            require(g.BeginFrame({0,0,0,1}),"begin drainage survey");
+            auto tile=pipeline.Generate(islands,area);
+            require(g.EndFrame(),"end drainage survey");
+            const auto bed=readTexture(g,*tile.height), stage=readTexture(g,*tile.water);
+            auto index=[&](int a,int b) { return (1+(b-z)/2)*side+1+(a-x)/2; };
+            auto trace=[&](int source,bool outlet) {
+                require(value(stage[source])>0 && value(bed[source])<value(stage[source]),"missing source lake");
+                std::vector<bool> seen(stage.size());
+                std::vector<int> pending{source};
+                seen[source]=true;
+                bool sea=false;
+                for(size_t k=0;k<pending.size();++k)
+                {
+                    int i=pending[k];
+                    if(value(stage[i])==0 && value(bed[i])<-12) {sea=true;continue;}
+                    if(i<side || i>=side*(side-1) || i%side==0 || i%side==side-1) continue;
+                    for(int dz=-1;dz<=1;++dz) for(int dx=-1;dx<=1;++dx)
+                    {
+                        int j=i+dz*side+dx;
+                        if(seen[j] || value(stage[j])<=value(bed[j]) || value(stage[j])>value(stage[i])+.01f) continue;
+                        seen[j]=true;
+                        pending.push_back(j);
+                    }
+                }
+                require(sea==outlet,"unexpected outlet or interrupted downhill flow");
+                return seen;
+            };
+            auto wet=trace(index(sx,sz),true);
+            if(fork)
+            {
+                int overflow=index(-43528,18714);
+                require(wet[index(-43598,19296)] && wet[overflow],"branch or through-lake disconnected");
+                trace(overflow,false);
+            }
+        };
+        drainage(-45000,17800,-44210,19818,true);
+        drainage(-47500,19500,-45506,20150,false);
+        std::cout<<"PASS: two head lakes reach the ocean, through-lake and closed overflow connected\n";
+
+        VS64::TerrainGenerator smoothBeach(islands.getSeed());
+        smoothBeach.setDepthGenerator(islands.getDepthGenerator());
+        smoothBeach.setColorGenerator(islands.getColorGenerator());
+        smoothBeach.setDetailLayers({});
+        VS64::TerrainGenerationRegion swashRegion{-48142*64,14716*64,512,512,2};
+        require(g.BeginFrame({0,0,0,1}),"begin swash test");
+        auto stampedBeach=pipeline.Generate(islands,swashRegion);
+        auto bareBeach=pipeline.Generate(smoothBeach,swashRegion);
+        require(g.EndFrame(),"end swash test");
+        const auto sand=readTexture(g,*stampedBeach.height), baseSand=readTexture(g,*bareBeach.height);
+        size_t damp=0;
+        for(size_t i=0;i<sand.size();++i)
+        {
+            if(value(baseSand[i])<=0 || value(baseSand[i])>.05f) continue;
+            require(sand[i]==baseSand[i],"height stamp displaced wet sand");
+            ++damp;
+        }
+        require(damp>500,"missing swash zone");
+        std::cout<<"Undisplaced wet sand samples: "<<damp<<'\n';
         std::array<size_t,11> habitatCounts{};
         for(auto region : {VS64::TerrainGenerationRegion{-4194304,-4194304,1536,1536,13},
                            VS64::TerrainGenerationRegion{-54000*64,11000*64,1536,1536,10}})

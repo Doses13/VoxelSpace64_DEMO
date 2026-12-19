@@ -15,7 +15,8 @@ namespace VS64
         int32_t originX = 0, originZ = 0;
         uint32_t width = 256, height = 256;
         uint32_t lod = 0; // Step in that lattice = 2^lod.
-        bool coastalShelves = false; // Columns use the length slot for roof clearance.
+        bool layered = false; // Reuse the splat length slot for a roof and floor.
+        bool canopy = false; // Live tropical columns use color alpha for distant foliage.
     };
 
     struct GeneratedTerrainTile
@@ -24,9 +25,9 @@ namespace VS64
         float sampleSpacing = 0;
         // Each texture is (width+2) x (height+2), with a one-sample neighbor border.
         // The first interior sample is texel (1,1). Heights are float meters;
-        // Water levels are float meters. RGBA8 stores RGB plus habitat ID in alpha.
-        // For coastal columns, length and alternateLength hold an R32 clearance
-        // above the sea plane instead of splat lengths. Zero means solid terrain.
+        // Water levels are float meters. RGBA8 alpha stores habitat ID or canopy coverage.
+        // Layered columns use the length textures for a pair of half floats,
+        // the gap above the lower surface and its elevation relative to sea.
         std::unique_ptr<ezD3D12::Texture2D> height, color, length, water;
         // Reusable destination for overlap copies when the cache moves.
         std::unique_ptr<ezD3D12::Texture2D> alternateHeight, alternateColor, alternateLength, alternateWater;

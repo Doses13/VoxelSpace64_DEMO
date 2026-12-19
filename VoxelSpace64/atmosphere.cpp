@@ -52,7 +52,7 @@ namespace VS64
         g.Dispatch(side/8,(rows+7)/8,layers);
         compositeRoot=std::make_unique<RootSignature>(g,
             std::initializer_list<ConstantBufferBinding>{{0,Pixel}},
-            std::initializer_list<TextureBinding>{{0,Pixel},{1,Pixel},{2,Pixel},{3,Pixel},{4,Pixel,15},{19,Pixel,15}},
+            std::initializer_list<TextureBinding>{{0,Pixel},{1,Pixel},{2,Pixel},{3,Pixel},{4,Pixel,15},{19,Pixel,15},{34,Pixel,15},{49,Pixel}},
             std::initializer_list<SamplerBinding>{{0,Pixel,SamplerFilter::Linear,SamplerAddress::Wrap},
                 {1,Pixel,SamplerFilter::Linear}});
         PipelineDesc desc;
@@ -105,7 +105,8 @@ namespace VS64
             c.shadowEnabled=1;
             c.shadow=flora->shadowMatrix;
         }
-        std::array<const Texture2D*,15> heights,clearances;
+        std::array<const Texture2D*,15> heights,clearances,stages;
+        stages.fill(generatedZero.get());
         clearances.fill(generatedZero.get());
         heights.fill(generatedZero.get());
         const double unit=t.m_generator->getLOD0SampleSpacing();
@@ -113,7 +114,8 @@ namespace VS64
         {
             const auto& tile=it->levels[i];
             heights[i]=tile.height.get();
-            if(tile.region.coastalShelves) clearances[i]=tile.length.get();
+            stages[i]=tile.water.get();
+            if(tile.region.layered) clearances[i]=tile.length.get();
             c.levels[i]={float(tile.region.originX*unit-space.offsetX-tile.sampleSpacing),
                 float(tile.region.originZ*unit-space.offsetZ-tile.sampleSpacing),
                 tile.sampleSpacing,float(tile.height->GetWidth())};
@@ -141,6 +143,9 @@ namespace VS64
         g.BindTexture(4,c.shadowEnabled ? *flora->shadow : *generatedZero);
         g.BindTextures(5,heights);
         g.BindTextures(6,clearances);
+        g.BindTextures(7,stages);
+        const auto& mistTile=it->levels[std::min(5u,c.count-1)];
+        g.BindTexture(8,mistTile.region.canopy ? *mistTile.color : *generatedColor);
         g.Draw(3);
     }
 }

@@ -7,6 +7,7 @@
 #include <memory>
 #include <utility>
 #include <optional>
+#include <array>
 
 namespace VS64
 {
@@ -41,6 +42,11 @@ namespace VS64
 		bool getSeaSurface() const { return m_seaSurface; }
 		void setFlora(bool enabled) { m_flora = enabled; }
 		bool getFlora() const { return m_flora; }
+		// Same scatter and draw ranges, with every site using its source mesh.
+		void setFloraReference(bool enabled) { m_floraReference = enabled; }
+		bool getFloraReference() const { return m_floraReference; }
+		void setFloraDetailScale(float scale) { m_floraDetailScale = scale; }
+		float getFloraDetailScale() const { return m_floraDetailScale; }
 		// The caller supplies time, so captures can freeze or replay a breeze.
 		void setWindTime(float seconds) { m_windTime = seconds; }
 		// One generated terrain defines the atmosphere for the scene.
@@ -96,9 +102,23 @@ namespace VS64
 	private:
 		friend class Renderer;
 		friend class CameraController;
+        struct Stem { DirectX::XMFLOAT3 a,b; float radius; };
+        struct Walker
+        {
+            bool active=false;
+            WorldPosition origin{},feet{};
+            float height=0;
+            std::vector<DirectX::XMFLOAT4> shrubs;
+            std::vector<Stem> stems; // Relative to the last scatter readback.
+            std::array<WorldPosition,10> trail{};
+            unsigned count=0;
+            float elapsed=0;
+        };
+        mutable Walker m_walker;
 		std::shared_ptr<TerrainGenerator> m_generator;
 		bool m_seaSurface = false;
-		bool m_flora = false;
+		bool m_flora = false, m_floraReference = false;
+		float m_floraDetailScale = 1.f;
 		float m_windTime = 0;
 		bool m_atmosphere = false;
 		float m_weatherTime = 0;

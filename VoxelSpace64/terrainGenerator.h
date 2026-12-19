@@ -51,7 +51,8 @@ namespace VS64
         float lakeDepth = 20.0f;
         float lakeElevationMin = 0.18f, lakeElevationMax = 0.5f; // Fraction of island peak height.
         float heightSizePower = 0.0f; // Positive: scale relief by (radius/maxRadius)^power. 0 retains the compact-island profile.
-        bool coastalShelves = false; // Carve one tidal opening beneath exposed headlands.
+        bool coastalShelves = false; // Isolated tidal caves in exposed headlands.
+        bool pillarKarst = false; // Inland towers with broad, vegetated crowns.
         bool archipelagoRelief = false; // Coupled coastal, ridge and catchment profiles.
     };
 

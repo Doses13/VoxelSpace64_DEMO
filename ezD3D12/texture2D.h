@@ -14,6 +14,7 @@ namespace ezD3D12
         R8_UInt,
         R16_UNorm,
         R32_Float,
+        RG16_Float,
         RGBA8_UNorm,
         Depth32
     };

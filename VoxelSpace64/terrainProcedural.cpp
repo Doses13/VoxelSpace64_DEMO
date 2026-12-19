@@ -96,10 +96,14 @@ void VS64::Renderer::PrepareGeneratedTerrain(const Camera& camera)
                 return int32_t(sample);
             };
             TerrainGenerationRegion region{first(space.absoluteOriginX),first(space.absoluteOriginZ),side,side,lod};
-            region.coastalShelves=generator.getDepthGenerator().coastalShelves &&
+            const auto& relief=generator.getDepthGenerator();
+            region.layered=(relief.coastalShelves || relief.pillarKarst) &&
                 terrain->m_renderMode==TerrainRenderMode::CooperativeColumns && terrain->m_seaSurface;
+            region.canopy=terrain->m_flora && generator.getColorGenerator().tropicalBiomes &&
+                terrain->m_renderMode==TerrainRenderMode::CooperativeColumns && !region.layered;
             auto& tile=resources.levels[lod];
-            if (changed || !tile.height || tile.region.coastalShelves!=region.coastalShelves || tile.region.originX!=region.originX || tile.region.originZ!=region.originZ ||
+            if (changed || !tile.height || tile.region.layered!=region.layered ||
+                tile.region.canopy!=region.canopy || tile.region.originX!=region.originX || tile.region.originZ!=region.originZ ||
                 tile.region.width!=side || tile.sampleSpacing!=float(spacing))
                 generationPipeline->Update(generator,tile,region,changed);
         }
