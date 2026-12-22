@@ -30,6 +30,7 @@ bool VS64::Renderer::Initialize(HWND hwnd)
     generatedResources.clear();
     generationPipeline.reset();
     flora.reset();
+    v2Flora.reset();
     atmosphere.reset();
     weatherSource=nullptr;
     generatedZero.reset(); generatedColor.reset(); generatedSelection.reset(); generatedBounds.reset();

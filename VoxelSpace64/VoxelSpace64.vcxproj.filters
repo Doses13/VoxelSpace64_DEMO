@@ -93,6 +93,7 @@
     <FxCompile Include="FloraVS.hlsl"><Filter>Shaders</Filter></FxCompile>
     <FxCompile Include="FloraPS.hlsl"><Filter>Shaders</Filter></FxCompile>
     <None Include="Flora.hlsli"><Filter>Shaders</Filter></None>
+    <None Include="FloraRig.hlsli"><Filter>Shaders</Filter></None>
     <None Include="Water.hlsli"><Filter>Shaders</Filter></None>
     <None Include="Clouds.hlsli"><Filter>Shaders</Filter></None>
     <None Include="Planet.hlsli"><Filter>Shaders</Filter></None>
@@ -103,6 +104,10 @@
     <FxCompile Include="FloraShadowPS.hlsl"><Filter>Shaders</Filter></FxCompile>
     <None Include="TerrainBiomes.hlsli"><Filter>Shaders</Filter></None>
     <None Include="ArchipelagoRelief.hlsli"><Filter>Shaders</Filter></None>
+    <None Include="ArchipelagoV2.hlsli"><Filter>Shaders</Filter></None>
+    <FxCompile Include="ArchipelagoV2DepthCS.hlsl"><Filter>Shaders</Filter></FxCompile>
+    <FxCompile Include="ArchipelagoV2ColorCS.hlsl"><Filter>Shaders</Filter></FxCompile>
+    <FxCompile Include="ArchipelagoV2FloraCS.hlsl"><Filter>Shaders</Filter></FxCompile>
     <FxCompile Include="TerrainColumnCooperativeCS.hlsl"><Filter>Shaders</Filter></FxCompile>
     <FxCompile Include="TerrainGenerateDepthCS.hlsl"><Filter>Shaders</Filter></FxCompile>
     <FxCompile Include="TerrainGenerateDetailTableCS.hlsl"><Filter>Shaders</Filter></FxCompile>

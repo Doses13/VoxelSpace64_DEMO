@@ -16,9 +16,10 @@ namespace VS64
         constexpr UINT Grid=512;
         // Cliff sites must survive through the 1,400–1,750 m crown blend.
         constexpr UINT CliffGrid=680;
+        constexpr UINT FormDraws=FloraModels::FirstCard+FloraModels::CardCount;
         // Order follows the 12 scatter layers and source mesh IDs in FloraCS.
         constexpr UINT sides[]={Grid,384,Grid,320,192,CliffGrid,192,128,320,320,Grid,192};
-        constexpr UINT owners[]={0,0,1,2,2,2,3,3,4,4,5,6,6,6,0,0,2,2,5,7,8,8,8,9,9,10,10,11,6,6,6,6,6};
+        constexpr UINT owners[]={0,0,1,2,2,2,3,3,4,4,5,6,6,6,0,0,2,2,5,7,8,8,8,9,9,10,10,11,6,6,6,6,6,3};
         struct FloraConstants
         {
             DirectX::XMFLOAT4X4 wvp;
@@ -39,13 +40,13 @@ namespace VS64
             UINT flags;
             float cullScale;
             std::array<DirectX::XMUINT4,12> layers;
-            std::array<UINT,52> drawBases;
-            DirectX::XMFLOAT4 contact[11],motion;
+            std::array<UINT,56> drawBases;
+            DirectX::XMFLOAT4 contact[11],motion,geography;
         };
-        static_assert(sizeof(FloraConstants)==992);
+        static_assert(sizeof(FloraConstants)==1024);
     }
 
-    Renderer::FloraResources::FloraResources(GraphicsContext& g)
+    Renderer::FloraResources::FloraResources(GraphicsContext& g,bool v2)
     {
         using enum ShaderStage;
         using enum BufferAccess;
@@ -54,12 +55,12 @@ namespace VS64
             std::initializer_list<TextureBinding>{{0,All,15},{16,All,15}},
             std::initializer_list<SamplerBinding>{{0,All,SamplerFilter::Linear}},
             std::initializer_list<StorageBufferBinding>{{0,All,ReadWrite},{1,All,ReadWrite},{2,All,ReadWrite},{3,All,ReadWrite}});
-        scatter=std::make_unique<ComputePipeline>(g,*scatterRoot,L"FloraCS.cso");
+        scatter=std::make_unique<ComputePipeline>(g,*scatterRoot,v2 ? L"ArchipelagoV2FloraCS.cso" : L"FloraCS.cso");
         drawRoot=std::make_unique<RootSignature>(g,
             std::initializer_list<ConstantBufferBinding>{{0,Vertex}},
             std::initializer_list<TextureBinding>{{0,Pixel},{2,Pixel}},
             std::initializer_list<SamplerBinding>{{0,Pixel,SamplerFilter::Point}},
-            std::initializer_list<StorageBufferBinding>{{1,Vertex,ReadOnly},{3,Vertex,ReadOnly}});
+            std::initializer_list<StorageBufferBinding>{{1,Vertex,ReadOnly},{3,Vertex,ReadOnly},{4,Vertex,ReadOnly}});
         PipelineDesc desc;
         desc.vertexShader=L"FloraVS.cso";
         desc.pixelShader=L"FloraPS.cso";
@@ -76,48 +77,61 @@ namespace VS64
         auto n=GetModuleFileNameW(nullptr,exe,32768);
         if(!n || n==32768) throw std::runtime_error("Cannot locate foliage atlas.");
         std::ifstream file(std::filesystem::path(exe).parent_path()/L"foliage.rgba",std::ios::binary);
-        std::array<uint32_t,FloraModels::Width*FloraModels::Side> pixels;
-        if(!file.read(reinterpret_cast<char*>(pixels.data()),sizeof(pixels)) || file.peek()!=EOF)
+        std::array<uint32_t,FloraModels::FileWidth*FloraModels::Side> photos;
+        if(!file.read(reinterpret_cast<char*>(photos.data()),sizeof(photos)) || file.peek()!=EOF)
             throw std::runtime_error("Expected foliage.rgba beside the executable. Rebuild VoxelSpace64.");
+        std::array<uint32_t,FloraModels::Width*FloraModels::Side> pixels;
+        FloraModels::ExpandAtlas(photos.data(),pixels.data());
         atlas=std::make_unique<Texture2D>(g,FloraModels::Width,FloraModels::Side,TextureFormat::RGBA8_UNorm);
         g.UploadTexture(*atlas,pixels.data(),sizeof(pixels));
 
         FloraModels::Builder mesh;
         using namespace FloraModels;
-        Sheet sheet(SheetWidth*SheetHeight);
+        const UINT forms=v2 ? 3 : 1;
+        constexpr UINT draws=FormDraws;
+        static_assert(draws==52 && 3*SheetWidth<=16384 && SheetHeight<=16384); // See Flora.hlsli.
+        static_assert(FloraModels::SwissCheese==21 && FloraModels::Count==22);
+        models.resize(forms*draws);
+        stems.resize(models.size());
+        Sheet sheet(SheetWidth*SheetHeight*forms);
         static_assert(std::size(owners)==FirstCard);
-        static_assert(FirstCard+CardCount==std::tuple_size_v<decltype(models)>);
         UINT sites=0,refs=0;
         for(UINT i=0;i<layers.size();i++)
         {
             layers[i]={sides[i],sites,0,0};
             sites+=sides[i]*sides[i];
         }
-        for(UINT i=0;i<models.size();++i)
+        for(UINT draw=0;draw<models.size();++draw)
         {
+            UINT i=draw%draws;
+            mesh.form=draw/draws;
             // One plant record per candidate. Only a small (index, fade)
             // pair is repeated per draw during a transition.
             UINT source=i<FirstCard?i:CardSources[i-FirstCard];
             auto& layer=layers[owners[source]];
-            // Each layer's cards follow its consecutive source IDs. Pass
-            // the first pair to scatter, so adding a row never shifts an
-            // unrelated plant to the wrong mesh or indirect draw buffer.
+            // Pass each layer's first (source, card) pair to scatter.
+            // FloraCS handles the extra Monstera and blue flower slots.
             if(i>=FirstCard && !layer.w)
             {
                 layer.z=source;
                 layer.w=i;
             }
             UINT side=layer.x;
-            drawBases[i]=refs;
-            refs+=side*side;
-            auto& args=models[i];
+            if(!mesh.form)
+            {
+                drawBases[i]=refs;
+                // Each group of three world cells along a row uses every
+                // form once. Include both partial groups at the boundaries.
+                refs+=side*(v2 && i!=19 ? (side+2)/3+1 : side);
+            }
+            auto& args=models[draw];
             args.StartVertexLocation=UINT(mesh.vertices.size());
             mesh.model=i;
             switch(i)
             {
                 case 0: case 1: mesh.Palm(i==1); break;
-                case 2: mesh.Shrub(); break;
-                case 3: case 4: mesh.Canopy(i==3); break;
+                case 2: mesh.Shrub(v2); break;
+                case 3: case 4: mesh.Canopy(i==3,false,v2); break;
                 case 5: mesh.Rosette(FloraModels::Fern,4.6f); break;
                 case 6: mesh.Rosette(FloraModels::Fern,0); break;
                 case 7: mesh.Rosette(FloraModels::Shield,0); break;
@@ -137,27 +151,35 @@ namespace VS64
                 case 23: case 24: mesh.JungleFern(i==24); break;
                 case 25: case 26: mesh.Flowers(i==25); break;
                 case 27: mesh.Creeper(); break;
+                case 33: mesh.Monstera(); break;
                 default:
-                    BakeCard(mesh,i-FirstCard,models[source].StartVertexLocation,
-                             models[source].VertexCountPerInstance,pixels.data(),sheet);
+                    const auto& original=models[mesh.form*draws+source];
+                    BakeCard(mesh,i-FirstCard,original.StartVertexLocation,
+                             original.VertexCountPerInstance,pixels.data(),sheet);
                     break;
             }
             for(auto& segment:mesh.stems)
-                stems[i].push_back({segment.a,segment.b,segment.radius});
+                stems[draw].push_back({segment.a,segment.b,segment.radius});
             mesh.stems.clear();
             args.VertexCountPerInstance=UINT(mesh.vertices.size())-args.StartVertexLocation;
+            for(size_t k=args.StartVertexLocation;k<mesh.vertices.size();++k)
+                mesh.vertices[k].data.x=float(draw);
         }
+        drawBases.back()=refs; // Per-form draw reference stride
         const size_t bytes=mesh.vertices.size()*sizeof(FloraModels::Vertex);
         vertices=std::make_unique<Buffer>(g,bytes);
         vertices->SetData(mesh.vertices.data(),bytes);
-        impostors=std::make_unique<Texture2D>(g,SheetWidth,SheetHeight,TextureFormat::RGBA8_UNorm);
+        size_t rigBytes=mesh.rigs.size()*sizeof(LeafRig);
+        rigs=std::make_unique<GPUBuffer>(g,rigBytes);
+        g.UploadBuffer(*rigs,mesh.rigs.data(),rigBytes);
+        impostors=std::make_unique<Texture2D>(g,SheetWidth*forms,SheetHeight,TextureFormat::RGBA8_UNorm);
         g.UploadTexture(*impostors,sheet.data(),sheet.size()*sizeof(uint32_t));
         instances=std::make_unique<GPUBuffer>(g,sites*40);
-        references=std::make_unique<GPUBuffer>(g,refs*8);
+        references=std::make_unique<GPUBuffer>(g,refs*forms*8);
         static_assert(sizeof(Contact)==36);
         nearby=std::make_unique<GPUBuffer>(g,sizeof(Contacts));
         readback=std::make_unique<ReadbackBuffer>(g,sizeof(Contacts));
-        arguments=std::make_unique<GPUBuffer>(g,sizeof(models));
+        arguments=std::make_unique<GPUBuffer>(g,models.size()*sizeof(models[0]));
     }
 
     void Renderer::RenderFlora(FrameResources& frame,const Camera& camera)
@@ -205,8 +227,12 @@ namespace VS64
                     float(tile.region.originZ*unit-space.offsetZ-tile.sampleSpacing),
                     tile.sampleSpacing,float(tile.height->GetWidth())};
             }
-            if(!flora) flora=std::make_unique<FloraResources>(g);
-            auto& f=*flora;
+            const bool v2=generator.getShaderSet()==TerrainShaderSet::ArchipelagoV2;
+            auto& population=v2 ? v2Flora : flora;
+            const auto& land=generator.getDepthGenerator();
+            c.geography={land.islandSpacing,land.minIslandRadius,land.maxIslandRadius,land.landCoverage};
+            if(!population) population=std::make_unique<FloraResources>(g,v2);
+            auto& f=*population;
             c.layers=f.layers;
             c.drawBases=f.drawBases;
             c.eyeY=space.localCamera.y;
@@ -239,11 +265,12 @@ namespace VS64
                     {
                         const auto& s=sites.items[j];
                         if(s.model>=f.stems.size()) continue;
+                        const auto species=s.model%FormDraws;
                         auto point=[&](DirectX::XMFLOAT3 p){
                             using namespace DirectX;
                             const auto r=s.rotation;
                             float x=r.x*p.x-r.y*p.z,z=r.y*p.x+r.x*p.z;
-                            if(s.model==4)
+                            if(species==4)
                             {
                                 float t=std::clamp((p.y-.4f)/6.f,0.f,1.f);
                                 x+=t*t*1.29f*(s.tint-.5f);
@@ -254,10 +281,10 @@ namespace VS64
                                 XMVectorSet(x,p.y,z,0)*s.scale,f.contactWorld));
                             return result;
                         };
-                        if(s.model==2 || s.model==10 || s.model==21)
+                        if(species==2 || species==10 || species==21)
                         {
                             auto p=point({0,0,0});
-                            float radius=s.model==10?1.6f:s.model==2?.68f:.46f;
+                            float radius=species==10?1.6f:species==2?.68f:.46f;
                             player.shrubs.push_back({p.x,p.y,p.z,radius*s.scale});
                         }
                         for(auto& stem:f.stems[s.model])
@@ -301,7 +328,7 @@ namespace VS64
 
             // The direct queue orders these shared UAVs across draws and frames.
             // Reset only the indirect commands, then compact entirely on the GPU.
-            g.UploadBuffer(*f.arguments,f.models.data(),sizeof(f.models));
+            g.UploadBuffer(*f.arguments,f.models.data(),f.models.size()*sizeof(f.models[0]));
             f.scatter->Bind(g);
             g.BindConstantBuffer(0,*cb,offset);
             g.BindTextures(1,heights);
@@ -321,11 +348,12 @@ namespace VS64
                 g.BindTexture(2,*f.impostors);
                 g.BindStorageBuffer(3,*f.instances,BufferAccess::ReadOnly);
                 g.BindStorageBuffer(4,*f.references,BufferAccess::ReadOnly);
+                g.BindStorageBuffer(5,*f.rigs,BufferAccess::ReadOnly);
                 const auto size=sizeof(FloraModels::Vertex);
                 g.BindVertexBuffer(*f.vertices,size,f.vertices->GetSize()/size);
                 for(UINT i=0;i<f.models.size();++i)
                 {
-                    if((i==19 || i>=FloraModels::FirstCard) && &pipeline==f.shadowDraw.get()) continue;
+                    if((i%FormDraws==19 || i%FormDraws>=FloraModels::FirstCard) && &pipeline==f.shadowDraw.get()) continue;
                     g.DrawIndirect(*f.arguments,i*sizeof(D3D12_DRAW_ARGUMENTS));
                 }
             };

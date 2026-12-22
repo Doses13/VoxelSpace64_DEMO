@@ -17,7 +17,9 @@
 #include <locale>
 
 #include <VoxelSpace64/VoxelSpace64.h>
-#include "archipelago.h"
+#include "archipelagoV2.h"
+#include <span>
+#include <string_view>
 #include "windowMode.h"
 
 #pragma comment(lib, "dxgi.lib")
@@ -159,68 +161,27 @@ int WINAPI wWinMain(
 
 	VS64::Scene scene0;
 
-	VS64::MeshObject& rbowTri = scene0.Create<VS64::MeshObject>();
-
-	VS64::Vertex v0 = { { 0.0f, 0.5f, 0.0f }, { 1.0f, 0.0f, 0.0f } }; // Red vertex
-	VS64::Vertex v1 = { { 0.5f, -0.5f, 0.0f }, { 0.0f, 1.0f, 0.0f } }; // Green vertex
-	VS64::Vertex v2 = { { -0.5f, -0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f } }; // Blue vertex
-
-	VS64::Mesh mesh0;
-	mesh0.vertices.push_back(v0);
-	mesh0.vertices.push_back(v1);
-	mesh0.vertices.push_back(v2);
-
-	rbowTri.mesh = std::make_shared<VS64::Mesh>(std::move(mesh0));
-	rbowTri.transform.position.x = -0.7f;
-	VS64::MeshObject& secondTri = scene0.Create<VS64::MeshObject>();
-	secondTri.mesh = rbowTri.mesh; // Shared mesh: both triangles use one instanced draw.
-	secondTri.transform.position.x = 0.7f;
-
-	rbowTri.transform.position.y = 0.5f;
-	secondTri.transform.position.y = 0.5f;
-
-	rbowTri.active = false;
-	secondTri.active = false;
-
-	// One line-list mesh for the XZ grid and the colored world axes.
-	/*auto gridMesh = std::make_shared<VS64::Mesh>();
-	gridMesh->renderMode = VS64::MeshRenderMode::Lines;
-	constexpr int gridExtent = 10;
-	for (int i = -gridExtent; i <= gridExtent; ++i)
-	{
-		const float offset = static_cast<float>(i);
-		const float extent = static_cast<float>(gridExtent);
-		const float shade = i % 5 == 0 ? 0.45f : 0.25f;
-		const DirectX::XMFLOAT3 gray{shade, shade, shade};
-		const DirectX::XMFLOAT3 zColor = i == 0 ? DirectX::XMFLOAT3{0.1f, 0.3f, 1.0f} : gray;
-		const DirectX::XMFLOAT3 xColor = i == 0 ? DirectX::XMFLOAT3{1.0f, 0.1f, 0.1f} : gray;
-		gridMesh->vertices.push_back({{offset, 0, -extent}, zColor});
-		gridMesh->vertices.push_back({{offset, 0, extent}, zColor});
-		gridMesh->vertices.push_back({{-extent, 0, offset}, xColor});
-		gridMesh->vertices.push_back({{extent, 0, offset}, xColor});
-	}
-	const DirectX::XMFLOAT3 green{0.1f, 1.0f, 0.1f};
-	gridMesh->vertices.push_back({{0, 0, 0}, green});
-	gridMesh->vertices.push_back({{0, 2, 0}, green});
-	VS64::MeshObject& grid = scene0.Create<VS64::MeshObject>();
-	grid.mesh = gridMesh;*/
-
 	VS64::Camera camera0;
 	VS64::CameraController cameraControls;
 	cameraControls.mouseSensitivity = 0.0005f;
 	cameraControls.moveSpeed = 100.0f;
-	cameraControls.walkSpeed = 2.0f;
+	cameraControls.walkSpeed = 2.5f;
 	cameraControls.eyeHeight = 1.72f;
 
-	// Above the coast of a major island, facing an elevated inland lake.
-	camera0.transform.position = { -48000.0f, 1400.0f, 16000.0f };
-	camera0.transform.rotation = { 0.16f, 0.86f, 0.0f };
+	const bool classic = std::wstring_view(pCmdLine ? pCmdLine : L"") == L"--v1";
+	const auto views = classic ? std::span<const IslandView>(IslandViews) : std::span<const IslandView>(IslandViewsV2);
+	auto visit = [&](const IslandView& view) {
+		camera0.transform.SetWorldPosition(view.x,view.y,view.z);
+		camera0.transform.rotation = {view.pitch,view.yaw,0};
+	};
+	if (classic) visit({L"Approach",-48000,1400,16000,.16f,.86f});
+	else visit(StrandV2);
 	camera0.farPlane = 100000.0f;
 	// Store beside the executable so launching from another working directory
 	// still restores the same spawn. Debug and Release keep separate saves.
 	wchar_t executablePath[32768]{};
 	GetModuleFileNameW(nullptr, executablePath, 32768);
-	const auto spawnPath = std::filesystem::path(executablePath).parent_path() / L"spawn.txt";
+	const auto spawnPath = std::filesystem::path(executablePath).parent_path() / (classic ? L"spawn.txt" : L"spawn-v2-rivers.txt");
 	LoadSpawn(camera0, spawnPath);
 
 	// Terrain
@@ -242,7 +203,8 @@ int WINAPI wWinMain(
 	}
 
 	// Generated GPU terrain takes priority; clearing this restores the loaded map.
-	ConfigureArchipelago(terrain);
+	if (classic) ConfigureArchipelago(terrain);
+	else ConfigureArchipelagoV2(terrain);
 	cameraControls.SetWalkingTerrain(&terrain);
 	size_t nextView = 0;
 	const wchar_t* bookmark = nullptr;
@@ -254,7 +216,7 @@ int WINAPI wWinMain(
 		shownMinute=int(hours*60);
 		wchar_t clock[8];
 		swprintf_s(clock,L"%02d:%02d",shownMinute/60,shownMinute%60);
-		std::wstring title=L"VoxelSpace64  ";
+		std::wstring title=classic ? L"VoxelSpace64 Classic  " : L"VoxelSpace64 V2  ";
 		title+=clock;
 		if (paused) title+=L" paused";
 		title+=L"  |  ";
@@ -315,7 +277,8 @@ int WINAPI wWinMain(
 		{
 			hours=17.78;
 			terrain.setAtmosphere(true);
-			ViewSunset(camera0);
+			if (classic) ViewSunset(camera0);
+			else visit(SunsetV2);
 			if (cameraControls.travelMode==VS64::CameraTravelMode::Walk) cameraControls.ToggleTravelMode();
 			bookmark=L"Sunset";
 			nextView=0;
@@ -338,17 +301,17 @@ int WINAPI wWinMain(
 		{
 			if (input.KeyPressed(VS64::Key::F3))
 			{
-				ViewPalmStrand(camera0);
+				if (classic) ViewPalmStrand(camera0);
+				else visit(StrandV2);
 				bookmark = L"Palm strand";
 				nextView = 0;
 			}
 			else
 			{
-				const auto& view = IslandViews[nextView];
-				camera0.transform.SetWorldPosition(view.x,view.y,view.z);
-				camera0.transform.rotation = {view.pitch,view.yaw,0};
+				const auto& view = views[nextView];
+				visit(view);
 				bookmark = view.name;
-				nextView = (nextView + 1) % std::size(IslandViews);
+				nextView = (nextView + 1) % views.size();
 			}
 			if (cameraControls.travelMode == VS64::CameraTravelMode::Walk)
 				cameraControls.ToggleTravelMode();
@@ -377,13 +340,9 @@ int WINAPI wWinMain(
 			else
 			{
 				vsEngine.SetMouseCaptured(false);
-				MessageBoxW(hwnd, L"Could not write spawn.txt beside the executable.", L"Spawn save failed", MB_OK | MB_ICONERROR);
+				MessageBoxW(hwnd, L"Could not save the spawn beside the executable.", L"Spawn save failed", MB_OK | MB_ICONERROR);
 			}
 		}
-		const float spinSpeed = 1.0f; // Radians per second.
-		const float rotationStep = spinSpeed * vsEngine.DeltaTime();
-		rbowTri.transform.rotation.y += rotationStep;
-		secondTri.transform.rotation.y -= rotationStep;
 
 		try
 		{

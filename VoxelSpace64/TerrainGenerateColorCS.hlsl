@@ -38,11 +38,14 @@ float HorizonThickets(float2 p,Habitat b,float2 gradient,float path,bool lake,fl
 // four surrounding forest sites and store the envelope of their crowns.
 // The terrain sample supplies the local climate, grade and water level.
 float HorizonCrowns(float2 p,Habitat b,float elevation,float grade,bool lake,
-                    float cover,float jungle,float path,float spacing)
+                    float cover,float jungle,float path,float spacing,float bankOpening)
 {
     float3 mix=ForestMix(p,b,cover,jungle);
     float chance=mix.x+mix.y+mix.z;
     float density=chance*(1-path)*(1-smoothstep(.32,1.04,grade));
+#ifdef VS64_ARCHIPELAGO_V2
+    if(lake) density*=1-bankOpening;
+#endif
     float height=0;
     int2 first=int2(floor(p/7.3-.5));
     [unroll] for(int i=0;i<4;i++)
@@ -61,7 +64,7 @@ float HorizonCrowns(float2 p,Habitat b,float elevation,float grade,bool lake,
     if(!lake && elevation>=1.2 && elevation<280)
     {
         int2 cell=int2(floor(p/7));
-        float palms=PalmDensity(cover,elevation)*(1-b.inlet-b.dry-b.ravine);
+        float palms=PalmDensity(p,cover,elevation)*(1-b.inlet-b.dry-b.ravine);
         if(Random(cell,1433+2)<palms*(1-path)*(1-smoothstep(.32,.72,grade)))
         {
             float scale=.76+.52*Random(cell,1433+5);
@@ -70,7 +73,11 @@ float HorizonCrowns(float2 p,Habitat b,float elevation,float grade,bool lake,
         }
     }
     // Subpixel groves converge to average cover on very coarse tiles.
-    return lerp(height,12*saturate(density)*(.82+.55*jungle),smoothstep(8,32,spacing));
+    float average=12*saturate(density)*(.82+.55*jungle);
+#ifdef VS64_ARCHIPELAGO_V2
+    average*=1+1.64*OldGrowth(p)*jungle;
+#endif
+    return lerp(height,average,smoothstep(8,32,spacing));
 }
 
 float3 IslandSurface(float2 p,float elevation,float altitude,float2 gradient,bool lake,float spacing,out uint biome)
@@ -115,6 +122,19 @@ float3 IslandSurface(float2 p,float elevation,float altitude,float2 gradient,boo
     land=lerp(land,moss,stain*b.cliff*(1-smoothstep(1.15,2.7,scale))*(1-smoothstep(1200,1650,elevation))*.71);
     if (elevation>snowHeight*.96)
         land=lerp(land,snowColor.rgb,smoothstep(.96,1.13,elevation/snowHeight)*(1-scree));
+#ifdef VS64_ARCHIPELAGO_V2
+    float clearing=(1-cover)*(b.forest+b.ravine+b.dry);
+    land=lerp(land,lerp(float3(.32,.52,.19),float3(.67,.75,.29),fringe),clearing);
+    float rock=smoothstep(.38,1.31,scale);
+    float shore=lake ? 0 : (1-smoothstep(9,16,elevation))*OutcropBelt(p);
+    float layer=elevation*.37+.55*Noise(p/76,9366)+.105*Noise(p/8,9368);
+    float jointLine=1-smoothstep(.025,.096,abs(frac(layer)-.5));
+    float bed=Noise(float2(dot(p,float2(.035,.019)),floor(layer)),9369);
+    float3 shale=lerp(rockColor.rgb,cliffColor.rgb,.54+.39*Noise(p/29,9371)+.16*bed);
+    float3 grey=lerp(float3(.165,.207,.28),float3(.53,.59,.67),fringe);
+    float3 face=lerp(shale,grey,shore)*(1-.21*jointLine+.09*bed+.25*detail);
+    land=lerp(land,face,max(rock,shore*max(smoothstep(.09,.36,scale),.84*smoothstep(1.,4.,elevation))));
+#endif
     // Cool indirect light, warm exposed faces. Avoid painting dark stripes
     // into the sand when the water meets an almost-flat beach.
     float sun=saturate(dot(normal,normalize(float3(-.66,.72,-.32))));
@@ -131,7 +151,7 @@ float3 IslandSurface(float2 p,float elevation,float altitude,float2 gradient,boo
         int2 cell=int2(floor(p/7));
         float2 site=PlantSite(cell,7,1433);
         float radial=1-smoothstep(.18,1.55,distance(p,site));
-        float chance=PalmDensity(smoothstep(-.38,.32,Grove(site)),elevation);
+        float chance=PalmDensity(site,smoothstep(-.38,.32,Grove(site)),elevation);
         float soil=radial*(Random(cell,1435)<chance ? 1 : 0);
         land*=lerp(1,float3(.39,.51,.68),soil*(1-scree));
     }
@@ -145,15 +165,26 @@ float3 IslandSurface(float2 p,float elevation,float altitude,float2 gradient,boo
         // Preserve broken groves along the shore after the palm meshes fade.
         height+=b.strand*cover*smoothstep(2,5,elevation)*11*smoothstep(-.1,.65,Noise(p/5,3017));
         float edge=lake ? 1-smoothstep(2,12,altitude) : 0;
-        float path=JunglePath(p)*smoothstep(.1,.37,max(jungle,.79*edge));
+        float gallery=RiverCover(p,edge);
+        float riverside=max(jungle,.79*gallery);
+        float path=JunglePath(p)*smoothstep(.1,.37,riverside);
+#ifdef VS64_ARCHIPELAGO_V2
+        jungle=riverside;
+#endif
         // Fine tiles keep continuous cover for local fog and undergrowth.
         if(spacing>=4)
-            height=HorizonCrowns(p,b,elevation,scale,lake,cover,jungle,path,spacing);
+            height=HorizonCrowns(p,b,elevation,scale,lake,cover,jungle,path,spacing,edge-gallery);
         float wall=0;
         if(spacing>=4 && scale>.4 && (!lake || altitude>=6.5))
             wall=HorizonThickets(p,b,gradient,path,lake,spacing);
         // Reserve the low bit on horizon tiles for the cliff leaf material.
-        biome=uint(round(saturate(max(height,wall)/32)*255));
+        float top=max(height,wall);
+#ifdef VS64_ARCHIPELAGO_V2
+        // Keep the first 16 m (and the mist mask) at full precision.
+        // The upper half stores 16–80 m. See ColumnSurface.
+        top=min(top,16)+.25*max(0,top-16);
+#endif
+        biome=uint(round(saturate(top/32)*255));
         if(spacing>=4) biome=(biome&254) | uint(wall>height);
         land*=lerp(1,float3(.58,.73,.79),jungle);
         if(spacing>=.5 && spacing<64 && elevation<1080 && scale<.91)

@@ -3,12 +3,15 @@
 #define main UnusedGenerationCheck
 #include "terrain_validation/generation_check.cpp"
 #undef main
+#include "sandbox/archipelagoV2.h"
 #define private public
 #include "VoxelSpace64/renderer.h"
 #include "VoxelSpace64/voxelTerrain.h"
 #include "VoxelSpace64/cameraController.h"
 #undef private
+#include "VoxelSpace64/floraModels.h"
 #include <algorithm>
+#include <bit>
 #include <numeric>
 
 std::shared_ptr<VS64::BaseHeightMap> planeMap(VS64::ChunkCoordinate chunk,uint64_t revision,float dx,float dz,float level,uint64_t version=0)
@@ -114,11 +117,50 @@ void walkChecks(HWND window)
     terrain.transform.rotation.x=.1f;require(!terrain.sampleGround(query),"tilted heightfield was silently treated as upright");
     input.Shutdown();std::cout<<"PASS: walk/fly, jump, crouch, stem collision, eye height, uphill/downhill/contour, slope toggle, chunks, missing/stale maps, transformed queries\n";
 }
+void leafRigChecks()
+{
+    using namespace VS64::FloraModels;
+    for(int form=0;form<3;++form)
+    {
+        Builder mesh;
+        mesh.form=form;
+        mesh.Pineapple();
+        mesh.Banana();
+        mesh.Mango();
+        mesh.Palm(false);
+        mesh.Monstera();
+        bool rind=false,split=false;
+        for(size_t i=0;i<mesh.vertices.size();++i)
+        {
+            const auto& v=mesh.vertices[i];
+            const int tile=int(v.uv.x*float(Count));
+            if(tile==Rind || tile==MangoSkin || tile==Peel || tile==Bark || tile==Wood)
+                require(v.bend.x==0,"fruit or wood bound to a moving leaf");
+            rind|=tile==Rind;
+            split|=tile==SwissCheese && v.bend.y>0;
+            const auto first=mesh.vertices[i-i%3].bend;
+            require(first.x==v.bend.x && first.y==v.bend.y,"triangle spans two joints");
+            if(v.bend.y==0 || (i && mesh.vertices[i-1].bend.y>0)) continue;
+            // A strip ends its first half with C,D and starts the second with D,C.
+            require(i>=2 && v.bend.x==mesh.vertices[i-1].bend.x,"orphan leaf tip");
+            const auto& rig=mesh.rigs.at(size_t(v.bend.x)-1);
+            for(int end=0;end<2;++end)
+            {
+                P hinge=rig.pivot+rig.axis*(end?1.f:-1.f);
+                P delta=hinge+mesh.vertices[i-1-end].position*(-1);
+                require(std::hypot(delta.x,delta.y,delta.z)<1.e-5f,"hinge misses the shared leaf edge");
+            }
+        }
+        require(rind && split,"missing pineapple or hinged Monstera blade");
+    }
+    std::cout<<"PASS: rigid fruit and wood, one joint per triangle, shared leaf hinges\n";
+}
 int main(int argc,char** argv)
 {
     try
     {
         cacheChecks();
+        leafRigChecks();
         ComPtr<ID3D12Debug> debug;require(SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&debug))),"debug layer");debug->EnableDebugLayer();
         WNDCLASSW wc{};wc.lpfnWndProc=DefWindowProcW;wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=L"TerrainFeedbackCheck";RegisterClassW(&wc);
         HWND window=CreateWindowW(wc.lpszClassName,L"Feedback check",WS_OVERLAPPEDWINDOW,0,0,128,128,nullptr,nullptr,wc.hInstance,nullptr);
@@ -149,14 +191,14 @@ int main(int argc,char** argv)
         }
         VS64::TerrainGenerationPipeline pipeline(g);VS64::TerrainGenerator source(12345);
         auto depth=source.getDepthGenerator();depth.detailHeight=50;source.setDepthGenerator(depth);
-        auto exportMap=[&](VS64::ChunkCoordinate chunk) {
+        auto exportMap=[&](VS64::ChunkCoordinate chunk,const VS64::TerrainGenerator& generator) {
             std::vector<double> times;
             ezD3D12::ReadbackBuffer readback(g,VS64::BaseHeightMap::SampleCount*4);
             for(uint32_t row=0;row<VS64::BaseHeightMap::Stride;row+=64)
             {
                 const uint32_t count=std::min(64u,VS64::BaseHeightMap::Stride-row);
                 require(g.BeginFrame({0,0,0,1}),"begin base strip");
-                pipeline.GenerateBaseMapRows(source,chunk,row,count,row+count==VS64::BaseHeightMap::Stride?&readback:nullptr);
+                pipeline.GenerateBaseMapRows(generator,chunk,row,count,row+count==VS64::BaseHeightMap::Stride?&readback:nullptr);
                 require(g.EndFrame(),"end base strip");
                 if(timing)
                 {
@@ -168,9 +210,9 @@ int main(int argc,char** argv)
             require(readback.TryRead(std::as_writable_bytes(std::span(samples))),"base map not readable after completion");
             for(float h:samples)require(std::isfinite(h),"base export contains nonfinite heights");
             if(timing) {std::sort(times.begin(),times.end());std::cout<<"Base-map GPU strips "<<chunk.x<<','<<chunk.z<<": median="<<times[times.size()/2]<<"ms, max="<<times.back()<<"ms\n";}
-            return std::make_shared<VS64::BaseHeightMap>(chunk,source.getBaseMapRevision(),std::move(samples));
+            return std::make_shared<VS64::BaseHeightMap>(chunk,generator.getBaseMapRevision(),std::move(samples));
         };
-        auto map=exportMap({3,0}),east=exportMap({4,0}),negative=exportMap({-1,-1});
+        auto map=exportMap({3,0},source),east=exportMap({4,0},source),negative=exportMap({-1,-1},source);
         for(uint32_t z=0;z<1024;++z)require(map->sample(1024,z).height==east->sample(0,z).height,"GPU-exported chunk seam");
         require(negative->getChunk()==VS64::ChunkCoordinate{-1,-1},"negative GPU base map");
         VS64::TerrainGenerator reference(12345);depth.detailHeight=0;reference.setDepthGenerator(depth);reference.setDetailLayers({});
@@ -192,7 +234,7 @@ int main(int argc,char** argv)
         ConfigureArchipelago(preset);
         auto profile=preset.getGenerator()->getDepthGenerator();
         source.setDepthGenerator(profile);
-        auto mountain=exportMap({-44,19});
+        auto mountain=exportMap({-44,19},source);
         profile.detailHeight=0;
         reference.setDepthGenerator(profile);
         require(g.BeginFrame({0,0,0,1}),"begin archipelago feedback reference");
@@ -206,8 +248,78 @@ int main(int argc,char** argv)
         {
             auto large=source.getDepthGenerator();large.landCoverage=.1f;large.islandSpacing=65536;large.chainLength=48000;
             large.minIslandRadius=120;large.maxIslandRadius=10000;large.islandHeight=2400;large.heightSizePower=.75f;large.erosionScale=900;
-            source.setDepthGenerator(large);exportMap({-42,20});
+            source.setDepthGenerator(large);exportMap({-42,20},source);
         }
+        // Exercise both recipes in the same pipeline. The V2 chunk straddles
+        // the main waterfall lip, plunge basin and the downstream meadow.
+        ConfigureArchipelagoV2(preset);
+        auto& v2=*preset.getGenerator();
+        auto base=exportMap({-1,3},v2);
+        v2.setDetailLayers({});
+        require(g.BeginFrame({0,0,0,1}),"begin V2 feedback reference");
+        auto falls=pipeline.Generate(v2,{-65536,3*65536,1024,1024,6});
+        auto coarse=pipeline.Generate(v2,{-65536,3*65536,512,512,7});
+        require(g.EndFrame(),"end V2 feedback reference");
+        auto bed=readTexture(g,*falls.height),water=readTexture(g,*falls.water);
+        auto levels=readTexture(g,*coarse.water);
+        size_t flat=0,upperPool=0,lowerPool=0;
+        for(uint32_t z=0;z<1024;++z)
+        {
+            auto row=base->getRow(z);
+            require(!std::memcmp(row.data(),&bed[size_t(z+1)*1026+1],1024*sizeof(float)),
+                "V2 walking surface and visual base differ");
+            for(uint32_t x=0;x<1024;++x)
+            {
+                const auto stage=water[size_t(z+1)*1026+x+1];
+                if((x%2+z%2)==0)
+                    require(stage==levels[(z/2+1)*514+x/2+1],"V2 water changed at shared LOD coordinate");
+                float h; std::memcpy(&h,&stage,4);
+                if(row[x]<h) {upperPool+=h>120;lowerPool+=h>10 && h<20;}
+                else if(x<1023 && z<1023 && std::abs(row[x]-row[x+1])<.05f &&
+                        std::abs(row[x]-base->getRow(z+1)[x])<.05f) ++flat;
+            }
+        }
+        require(upperPool>100 && lowerPool>5000 && flat>300000,"V2 lost its falls, pool or flats");
+        std::cout<<"PASS: V2 walking heights, shared LOD water, waterfall and floodplain\n";
+
+        // Flood from open sea on an 8 m grid. Require two metres of draft
+        // and reject steps like a waterfall, even when both cells are wet.
+        using Point=std::pair<int,int>;
+        auto checkRoute=[&](int x,int z,uint32_t width,uint32_t height,Point sea,
+                            std::initializer_list<Point> destinations)
+        {
+            require(g.BeginFrame({0,0,0,1}),"begin V2 river survey");
+            auto tile=pipeline.Generate(v2,{x*64,z*64,width,height,9});
+            require(g.EndFrame(),"end V2 river survey");
+            auto bed=readTexture(g,*tile.height),water=readTexture(g,*tile.water);
+            int stride=int(width)+2;
+            auto index=[&](Point p) {
+                int i=(p.first-x)/8,j=(p.second-z)/8;
+                require(i>=0 && j>=0 && i<int(width) && j<int(height),"river fixture outside tile");
+                return (j+1)*stride+i+1;
+            };
+            std::vector<unsigned char> reached(bed.size());
+            std::vector<int> queue{index(sea)};
+            reached[queue[0]]=1;
+            for(size_t n=0;n<queue.size();++n)
+            {
+                int i=queue[n];
+                for(int j:{i-1,i+1,i-stride,i+stride})
+                {
+                    if(j<stride || j>=int(bed.size())-stride || j%stride==0 || j%stride==stride-1 || reached[j]) continue;
+                    float surface=std::bit_cast<float>(water[j]);
+                    if(surface-std::bit_cast<float>(bed[j])<2 || std::abs(surface-std::bit_cast<float>(water[i]))>.85f) continue;
+                    reached[j]=1;
+                    queue.push_back(j);
+                }
+            }
+            for(auto p:destinations)
+                require(reached[index(p)],"V2 boat route blocked before a lake or pool");
+        };
+        checkRoute(-10240,-3072,1024,512,{-9896,-2144},{{-5080,8},{-3000,-920},{-2624,40}});
+        checkRoute(1536,512,896,448,{8264,2904},{{4200,1400},{2080,1104},{2160,2352}});
+        checkRoute(-2048,3968,256,448,{-1520,7000},{{-568,5296},{-776,4056}});
+        std::cout<<"PASS: V2 sea routes to seven lakes and the lower plunge pool\n";
         VS64::Scene scene;auto& terrain=scene.Create<VS64::VoxelTerrain>();auto generated=std::make_shared<VS64::TerrainGenerator>(10);
         auto ocean=generated->getDepthGenerator();ocean.landCoverage=0;generated->setDepthGenerator(ocean);
         terrain.setGenerator(generated);terrain.setSeaSurface(true);terrain.setMaxRenderDistance(8);

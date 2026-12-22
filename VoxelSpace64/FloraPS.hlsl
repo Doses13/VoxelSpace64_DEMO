@@ -1,3 +1,4 @@
+#include "Flora.hlsli"
 Texture2D<float4> atlas : register(t0);
 Texture2D<float4> impostors : register(t2);
 SamplerState nearest : register(s0);
@@ -14,10 +15,10 @@ float4 PSMain(float4 position:SV_POSITION,float2 uv:TEXCOORD,float4 color:COLOR,
         // A separate mask keeps coverage independent of the LOD fade.
         float2 jitter=frac(floor(position.xy)*float2(.75488,.56984)+floor(position.yx)*.41421);
         uint2 frame=uint2(floor(pose+jitter));
-        frame.x%=12;
+        frame.x=frame.x%12+12*(uint(uv.x)-1);
         uint width,height;
         impostors.GetDimensions(width,height);
-        float2 sheetUV=(frame+(uv-float2(1,0)))*(64./float2(width,height));
+        float2 sheetUV=(frame+frac(uv))*(64./float2(width,height));
         float4 tile=impostors.SampleLevel(nearest,sheetUV,0);
         float coverage=frac(52.982*frac(dot(floor(position.yx),float2(.06711,.00584))));
         clip(tile.a-max(.001,coverage));
@@ -26,13 +27,15 @@ float4 PSMain(float4 position:SV_POSITION,float2 uv:TEXCOORD,float4 color:COLOR,
     float4 texel=atlas.SampleLevel(nearest,uv,0);
     clip(texel.a-.5);
     // Cross the grain with another part of the same boulder photograph.
-    if(uint(uv.x*21)==12)
+    uint material=uint(uv.x*AtlasTiles);
+    if(material==12)
     {
-        float2 st=frac(float2(uv.y,uv.x*21)*1.83+.27);
-        float3 grain=atlas.SampleLevel(nearest,float2((12+st.x)/21,st.y),0).rgb;
+        float2 st=frac(float2(uv.y,uv.x*AtlasTiles)*1.83+.27);
+        float3 grain=atlas.SampleLevel(nearest,float2((12+st.x)/AtlasTiles,st.y),0).rgb;
         texel.rgb=lerp(texel.rgb,grain,.39);
     }
     // Pale photographic petals take the flower's pigment in the vertex shader.
-    if(uint(uv.x*21)==15) texel.rgb=texel.rrr;
+    if(material==15) texel.rgb=texel.rrr;
+    if(material==SwissCheeseTile) texel.rgb=texel.ggg;
     return float4(texel.rgb*color.rgb,color.a);
 }

@@ -2,6 +2,8 @@
 
 The sandbox uses real plant photographs and scans at **32 × 32 texels per tile**. Keep point sampling and cutout alpha when adding plants. The uncompressed RGBA8 strip is 672 × 32 and requires no image library at runtime. Building VoxelSpace64 places it next to the shaders.
 
+At startup, `ExpandAtlas` in [floraModels.h](../../../VoxelSpace64/floraModels.h) appends a 32 × 32 Monstera tile to make a 704 × 32 GPU atlas. It samples the Calathea shield photograph through a split, perforated silhouette. The shader uses the green channel for leaf detail and applies the colony color. The distant forms use the same cutout. Keep `FileWidth` in sync with the baker and `Width` with the shader UVs.
+
 ## Source photographs
 
 The source pages identify these assets as CC0. The meshes in the engine are original. Only texture samples were used.

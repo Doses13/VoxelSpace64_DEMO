@@ -99,12 +99,16 @@ namespace VS64
     };
     static_assert(sizeof(TerrainDetailLayer) == 80);
 
+    // A generator owns one recipe for its lifetime, including CPU ground exports.
+    enum class TerrainShaderSet { Classic, ArchipelagoV2 };
+
     // A description of a procedural source, not a scene object or a GPU allocation.
     // The same seed/settings/world sample coordinate always describe the same land.
     class TerrainGenerator
     {
     public:
-        explicit TerrainGenerator(uint32_t seed = 1);
+        explicit TerrainGenerator(uint32_t seed = 1, TerrainShaderSet shaders = TerrainShaderSet::Classic);
+        TerrainShaderSet getShaderSet() const { return m_shaders; }
         TerrainGenerator(const TerrainGenerator&) = delete;
         TerrainGenerator& operator=(const TerrainGenerator&) = delete;
         void setSeed(uint32_t seed) { if (seed != m_seed) { m_seed = seed; ++m_revision; ++m_baseRevision; m_baseMaps.setSourceRevision(m_baseRevision); } }
@@ -133,6 +137,7 @@ namespace VS64
     private:
         friend class TerrainGenerationPipeline;
         std::shared_ptr<const unsigned char> m_lifetime=std::make_shared<const unsigned char>(0);
+        const TerrainShaderSet m_shaders;
         uint32_t m_seed = 1;
         uint64_t m_revision = 1;
         uint64_t m_baseRevision = 1;

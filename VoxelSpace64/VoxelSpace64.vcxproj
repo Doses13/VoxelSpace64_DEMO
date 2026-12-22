@@ -203,8 +203,10 @@
     <ClInclude Include="floraModels.h" />
     <ClInclude Include="floraImpostors.h" />
     <None Include="Flora.hlsli" />
+    <None Include="FloraRig.hlsli" />
     <None Include="TerrainBiomes.hlsli" />
     <None Include="ArchipelagoRelief.hlsli" />
+    <None Include="ArchipelagoV2.hlsli" />
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="CloudDensityCS.hlsl">
@@ -252,6 +254,15 @@
       <EntryPointName>CSMain</EntryPointName>
       <ShaderModel>6.0</ShaderModel>
       <ShaderType>Compute</ShaderType>
+    </FxCompile>
+    <FxCompile Include="ArchipelagoV2DepthCS.hlsl">
+      <EntryPointName>CSMain</EntryPointName><ShaderModel>6.0</ShaderModel><ShaderType>Compute</ShaderType>
+    </FxCompile>
+    <FxCompile Include="ArchipelagoV2ColorCS.hlsl">
+      <EntryPointName>CSMain</EntryPointName><ShaderModel>6.0</ShaderModel><ShaderType>Compute</ShaderType>
+    </FxCompile>
+    <FxCompile Include="ArchipelagoV2FloraCS.hlsl">
+      <EntryPointName>CSMain</EntryPointName><ShaderModel>6.0</ShaderModel><ShaderType>Compute</ShaderType>
     </FxCompile>
     <FxCompile Include="TerrainGenerateDetailTableCS.hlsl">
       <EntryPointName>CSMain</EntryPointName><ShaderModel>6.0</ShaderModel><ShaderType>Compute</ShaderType>

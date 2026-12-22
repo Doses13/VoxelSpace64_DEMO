@@ -276,7 +276,9 @@ void VS64::Renderer::RenderTerrainColumns(FrameResources &frame, const Camera &c
         if (generated && generatedSource->levels.front().region.canopy)
         {
             c.generated|=64;
-            c.maxHeight+=32.f;
+            bool tall=terrain->m_generator->getShaderSet()==TerrainShaderSet::ArchipelagoV2;
+            if(tall) c.generated|=128;
+            c.maxHeight+=tall?80.f:32.f;
         }
         if (generated && terrain->m_radius>0)
         {

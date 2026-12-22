@@ -13,6 +13,7 @@ cbuffer Atmosphere : register(b0)
     float4 levels[15];
     float3 Sun; float planetRadius;
     float3 Light; uint lighting;
+    float CloudBase;
 };
 Texture2D<float4> scene : register(t0);
 Texture2D<float> depths : register(t1);

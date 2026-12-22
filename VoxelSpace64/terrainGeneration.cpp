@@ -100,12 +100,23 @@ VS64::TerrainGenerationPipeline::TerrainGenerationPipeline(ezD3D12::GraphicsCont
         std::initializer_list<ConstantBufferBinding>{{0}},
         std::initializer_list<TextureBinding>{},std::initializer_list<SamplerBinding>{},
         std::initializer_list<StorageBufferBinding>{{2},{0,ShaderStage::All,BufferAccess::ReadWrite}});
-    m_depthPipeline = std::make_unique<ComputePipeline>(graphics, *m_depthRoot, L"TerrainGenerateDepthCS.cso");
-    m_colorPipeline = std::make_unique<ComputePipeline>(graphics, *m_colorRoot, L"TerrainGenerateColorCS.cso");
     m_lengthPipeline = std::make_unique<ComputePipeline>(graphics, *m_colorRoot, L"TerrainGenerateLengthCS.cso");
     m_heightDetailPipeline = std::make_unique<ComputePipeline>(graphics,*m_colorRoot,L"TerrainGenerateHeightDetailCS.cso");
     m_tablePipeline = std::make_unique<ComputePipeline>(graphics,*m_tableRoot,L"TerrainGenerateDetailTableCS.cso");
     m_colorDetailPipeline = std::make_unique<ComputePipeline>(graphics,*m_colorRoot,L"TerrainGenerateColorDetailCS.cso");
+}
+
+VS64::TerrainGenerationPipeline::Recipe& VS64::TerrainGenerationPipeline::recipe(const TerrainGenerator& generator)
+{
+    const bool v2=generator.getShaderSet()==TerrainShaderSet::ArchipelagoV2;
+    auto& r=v2 ? m_v2 : m_classic;
+    if(!r.depth)
+        r.depth=std::make_unique<ezD3D12::ComputePipeline>(m_graphics,*m_depthRoot,
+            v2 ? L"ArchipelagoV2DepthCS.cso" : L"TerrainGenerateDepthCS.cso");
+    if(!r.color)
+        r.color=std::make_unique<ezD3D12::ComputePipeline>(m_graphics,*m_colorRoot,
+            v2 ? L"ArchipelagoV2ColorCS.cso" : L"TerrainGenerateColorCS.cso");
+    return r;
 }
 
 VS64::GeneratedTerrainTile VS64::TerrainGenerationPipeline::Generate(
@@ -204,7 +215,7 @@ void VS64::TerrainGenerationPipeline::GenerateBaseMapRows(const TerrainGenerator
         m_unusedClearance=std::make_unique<ezD3D12::GPUBuffer>(m_graphics,4);
     }
     auto [constants,offset]=Snapshot(&c,sizeof(c));
-    m_depthPipeline->Bind(m_graphics);m_graphics.BindConstantBuffer(0,*constants,offset);
+    recipe(generator).depth->Bind(m_graphics);m_graphics.BindConstantBuffer(0,*constants,offset);
     m_graphics.BindStorageBuffer(1,*m_feedbackHeights,ezD3D12::BufferAccess::ReadWrite);
     m_graphics.BindStorageBuffer(2,*m_feedbackWater,ezD3D12::BufferAccess::ReadWrite);
     m_graphics.BindStorageBuffer(3,*m_unusedClearance,ezD3D12::BufferAccess::ReadWrite);
@@ -266,7 +277,8 @@ void VS64::TerrainGenerationPipeline::GenerateArea(const TerrainGenerator& gener
     auto [constants,constantOffset]=Snapshot(&c,sizeof(c));
     m_generatedSamples+=uint64_t(c.width)*c.height; ++m_generationJobs;
 
-    m_depthPipeline->Bind(m_graphics);
+    auto& shaders=recipe(generator);
+    shaders.depth->Bind(m_graphics);
     m_graphics.BindConstantBuffer(0,*constants,constantOffset);
     m_graphics.BindStorageBuffer(1, baseHeights, BufferAccess::ReadWrite);
     m_graphics.BindStorageBuffer(2,*m_water,BufferAccess::ReadWrite);
@@ -305,7 +317,7 @@ void VS64::TerrainGenerationPipeline::GenerateArea(const TerrainGenerator& gener
 
     // Reuse the two completed output buffers; keep the ground heights intact
     // until both color passes finish. No additional allocation or CPU readback.
-    m_colorPipeline->Bind(m_graphics);
+    shaders.color->Bind(m_graphics);
     m_graphics.BindConstantBuffer(0,*constants,constantOffset);
     m_graphics.BindStorageBuffer(1,baseHeights,BufferAccess::ReadOnly);
     m_graphics.BindStorageBuffer(2,*cache.table,BufferAccess::ReadOnly);

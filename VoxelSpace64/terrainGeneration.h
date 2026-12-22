@@ -54,7 +54,13 @@ namespace VS64
     private:
         ezD3D12::GraphicsContext& m_graphics;
         std::unique_ptr<ezD3D12::RootSignature> m_depthRoot, m_colorRoot, m_tableRoot;
-        std::unique_ptr<ezD3D12::ComputePipeline> m_depthPipeline, m_colorPipeline, m_lengthPipeline;
+        struct Recipe
+        {
+            std::unique_ptr<ezD3D12::ComputePipeline> depth, color;
+        };
+        Recipe m_classic, m_v2;
+        Recipe& recipe(const TerrainGenerator& generator);
+        std::unique_ptr<ezD3D12::ComputePipeline> m_lengthPipeline;
         std::unique_ptr<ezD3D12::ComputePipeline> m_heightDetailPipeline, m_tablePipeline;
         std::unique_ptr<ezD3D12::ComputePipeline> m_colorDetailPipeline;
         struct DetailCache

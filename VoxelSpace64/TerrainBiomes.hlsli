@@ -16,11 +16,19 @@ float Noise(float2 p, uint salt)
                 lerp(Random(cell+int2(0,1), salt), Random(cell+int2(1,1), salt), f.x), f.y)*2-1;
 }
 
+#ifdef VS64_ARCHIPELAGO_V2
+#include "ArchipelagoV2.hlsli"
+#endif
+
 // Shared by terrain color and plant scatter. All distances are local meters.
 // B01 open beach, B02 palm strand, B03 lowland forest.
 float Grove(float2 p)
 {
+#ifdef VS64_ARCHIPELAGO_V2
+    return Woodland(p)-.54+.28*Noise(p/52,1349)+.16*Noise(p/16,1351);
+#else
     return .68 * Noise(p/54, 1349) + .32 * Noise(p/17, 1351);
+#endif
 }
 float Lowland(float elevation)
 {
@@ -28,7 +36,11 @@ float Lowland(float elevation)
 }
 float Strand(float elevation)
 {
+#ifdef VS64_ARCHIPELAGO_V2
+    return 1-smoothstep(4.5,10,elevation);
+#else
     return 1 - smoothstep(12, 20, elevation);
+#endif
 }
 
 float2 PlantSite(int2 cell, float spacing, uint salt)
@@ -36,9 +48,26 @@ float2 PlantSite(int2 cell, float spacing, uint salt)
     float2 jitter=float2(Random(cell,salt),Random(cell,salt+1));
     return (float2(cell)+.12+.76*jitter)*spacing;
 }
-float PalmDensity(float cover,float elevation)
+#ifdef VS64_ARCHIPELAGO_V2
+// A grove is one opening in a much larger stand. Keep the stand's identity
+// across clearings, LOD changes, and the transition to horizon columns.
+// x = palm wood, y = tree fern grove, z = open flowering woodland.
+// The remainder is tall evergreen forest.
+float3 StandMix(float2 p)
 {
+    float east=Noise(p/625,9370)+.28*Noise(p/173,9371);
+    float north=Noise(p/477,9372)+.24*Noise(p/136,9373);
+    float a=smoothstep(-.13,.19,east), b=smoothstep(-.16,.18,north);
+    return float3(a*b,(1-a)*b,a*(1-b))*(1-OldGrowth(p));
+}
+#endif
+float PalmDensity(float2 p,float cover,float elevation)
+{
+#ifdef VS64_ARCHIPELAGO_V2
+    return lerp(.021+.73*StandMix(p).x,.46,Strand(elevation))*cover*Lowland(elevation);
+#else
     return lerp(.08,.45,Strand(elevation))*cover*Lowland(elevation);
+#endif
 }
 
 // The same warped channel network cuts the relief, darkens wet rock and
@@ -53,7 +82,11 @@ float Catchment(float2 p)
 }
 float Rain(float2 p)
 {
+#ifdef VS64_ARCHIPELAGO_V2
+    return saturate(.12+.73*IslandAt(p).moisture+.21*Noise(p/2260,2311)+.11*Noise(p/448,2312));
+#else
     return .5+.35*Noise(p/1380,2311)+.15*Noise(p/355,2312);
+#endif
 }
 float TidalFlat(float2 p)
 {
@@ -93,7 +126,24 @@ Habitat Habitats(float2 p,float elevation,float aboveWater,float slope,bool fres
 float Rainforest(float2 p, Habitat b, float cover)
 {
     float wet=smoothstep(.32,.64,Rain(p)+.13*Noise(p/146,3001));
+#ifdef VS64_ARCHIPELAGO_V2
+    float3 stand=StandMix(p);
+    float shade=1-dot(stand,float3(.53,.21,.81));
+    float deep=OldGrowth(p);
+    return saturate((b.forest*max(wet*shade,deep)+b.cloud*.83+b.ravine*.92)*cover);
+#else
     return saturate((b.forest*wet+b.cloud*.86+b.ravine*.92)*(.43+.57*cover));
+#endif
+}
+
+// Open sections of bank alternate with dense riverine galleries.
+float RiverCover(float2 p,float edge)
+{
+#ifdef VS64_ARCHIPELAGO_V2
+    return edge*smoothstep(-.31,.085,Noise(p/94,9382));
+#else
+    return edge;
+#endif
 }
 
 // Contours of a warped field leave winding paths through the wet
@@ -130,6 +180,10 @@ float2 FlowerColony(float2 p,Habitat b,float cover,float edge,float elevation,fl
     float opening=saturate(1-.91*cover+.48*b.dry+.67*edge+.23*b.strand);
     float habitat=b.forest+.87*b.strand+.87*b.dry+b.lake+.84*b.ravine+.39*b.cloud;
     float bloom=smoothstep(.22,.61,patch+.16*edge)*opening*habitat;
+#ifdef VS64_ARCHIPELAGO_V2
+    // Colour follows the margins of groves, with occasional open flower fields.
+    bloom*=lerp(.22,1.55,smoothstep(.02,.36,cover+edge+.12*b.strand));
+#endif
     bloom*=smoothstep(4,11,elevation)*(1-smoothstep(720,1080,elevation));
     bloom*=(1-path)*(1-smoothstep(.32,.91,grade));
     // Drier ridges favour torch flowers and damp banks favour blues.
@@ -147,6 +201,10 @@ float CliffDensity(float2 p,float summit,float localGrade,float drop,float damp)
     float rim=smoothstep(2,6,drop)*(1-smoothstep(1.5,8,localGrade));
     float face=smoothstep(5,16,drop)*.78;
     float seam=Noise(p/41,3053)+.33*Noise(p/12,3054)+damp;
+#ifdef VS64_ARCHIPELAGO_V2
+    // Thickets follow moist seams, leaving adjacent strata exposed.
+    seam-=.33+.19*Noise(p/146,9390);
+#endif
     float clump=smoothstep(-.38,.04,seam+.19*rim);
     return saturate(1.67*max(rim,face))*(1-summit)*(.024+.976*clump);
 }
@@ -171,12 +229,30 @@ float3 ForestMix(float2 p,Habitat b,float cover,float jungle)
     // Tree fern groves replace a share of hardwoods along wet gullies.
     float fernStand=smoothstep(-.37,.44,Noise(p/38,3530));
     ferns*=.29+1.94*fernStand;
+#ifdef VS64_ARCHIPELAGO_V2
+    float3 stand=StandMix(p);
+    canopy*=smoothstep(.01,.45,max(cover,jungle));
+    canopy*=1-b.forest*dot(stand,float3(.77,.74,.63));
+    ferns+=cover*(.65*b.forest+.29*b.cloud)*stand.y;
+    ferns*=1-b.forest*(.55*stand.x+.71*stand.z);
+    ferns*=smoothstep(.04,.30,cover);
+    float deep=OldGrowth(p)*cover*(b.forest+b.ravine+b.cloud);
+    canopy=lerp(canopy,1,deep);
+    ferns*=1-.92*deep;
+#endif
     return float3(b.inlet*.96,canopy,ferns);
 }
 
 float HardwoodScale(int2 cell,float jungle)
 {
+#ifdef VS64_ARCHIPELAGO_V2
+    float titan=step(.948,Random(cell,9352))*smoothstep(.46,.84,jungle);
+    float normal=lerp((.86+.61*jungle)*(.74+.73*pow(Random(cell,2927),2)),2.82+.89*Random(cell,9353),titan);
+    float giant=2.12+1.77*Random(cell,9354)+.73*titan;
+    return lerp(normal,giant,OldGrowth(PlantSite(cell,7.3,2917))*smoothstep(.44,.74,jungle));
+#else
     return (.86+.68*jungle)*(.78+.85*pow(Random(cell,2917+10),2));
+#endif
 }
 
 uint DominantHabitat(Habitat b)

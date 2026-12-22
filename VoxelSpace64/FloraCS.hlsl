@@ -30,8 +30,7 @@ float2 TerrainUV(float2 local,uint lod)
 [numthreads(8,8,1)]
 void CSMain(uint3 id : SV_DispatchThreadID)
 {
-    // Each layer owns a disjoint set of meshes, one instance at most per
-    // cell. Each command has space for the entire grid of its source layer.
+    // Each layer owns a disjoint set of meshes, one instance per cell at most.
     static const float steps[12]={7,1.25,7.3,1.75,1.05,CliffSpacing,.89,1.82,3.68,1.48,FlowerSpacing,1.12};
     static const uint salts[12]={1433,2371,2917,2939,2963,CliffSalt,3037,3101,3119,3163,FlowerSalt,3203};
     uint layer=id.z;
@@ -64,7 +63,7 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     if(!caster && layer!=7)
     {
         float4 clipPos=mul(float4(local.x,h,local.y,1),wvp);
-        float margin=(layer==2?62:layer==0||layer==5?26:layer==8?20:6)*cullScale;
+        float margin=(layer==2?81:layer==0||layer==5?26:layer==8?20:6)*cullScale;
         if(any(abs(clipPos.xy)>clipPos.w+margin)) return;
     }
     if(layer==7)
@@ -98,7 +97,8 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     Habitat b=Habitats(p,elevation,h-plane,length(slope),plane>seaLevel);
     if(h<=plane+.06 && (layer!=2 || b.inlet<.55)) return;
     float edge=plane>seaLevel ? 1-smoothstep(2,12,h-plane) : 0;
-    float jungle=max(Rainforest(p,b,cover),.79*edge);
+    float gallery=RiverCover(p,edge);
+    float jungle=max(Rainforest(p,b,cover),.79*gallery);
     float path=JunglePath(p)*smoothstep(.1,.37,jungle);
     float thicket=smoothstep(.06,.55,jungle);
     float clearing=smoothstep(-.49,.26,Noise(p/11,3299));
@@ -107,21 +107,34 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     float choose=Random(cell,salt+4);
     float tint=Random(cell,salt+7);
     float bloom=0;
+#ifdef VS64_ARCHIPELAGO_V2
+    float3 woods=StandMix(p);
+#endif
     if(layer==0)
     {
         if(plane>seaLevel || elevation<1.2)return;
-        density=PalmDensity(cover,elevation)*(1-b.inlet-b.dry-b.ravine);
+        density=PalmDensity(p,cover,elevation)*(1-b.inlet-b.dry-b.ravine);
         model=NeighbourRoll(p,36,3540,choose,thicket)<.43 ? 1 : 0;
     }
     else if(layer==1)
     {
+#ifdef VS64_ARCHIPELAGO_V2
+        if(elevation<1.7 || h-plane<.38) return;
+#else
         if(plane>seaLevel || elevation<2.8)return;
+#endif
         // Tight hibiscus clumps fit the narrow strip behind the beach.
         // Inland, the same small groups merge into larger stands.
         float seed=Noise(p/6,391);
         float strand=smoothstep(.12,.52,seed)*(.13+.68*cover);
         float inland=smoothstep(.19,.56,Noise(p/17,392)+.39*seed)*(.25+.62*cover);
         density=lerp(inland,strand,Strand(elevation))*Lowland(elevation)*(1-b.inlet-b.dry-b.ravine);
+#ifdef VS64_ARCHIPELAGO_V2
+        float margin=4*cover*(1-cover);
+        float stand=smoothstep(.19,.51,Noise(p/31,9361)+.32*seed);
+        float sunny=woods.z*b.forest*(.46*cover+.61*margin)*Lowland(elevation);
+        density=max(.55*density,stand*(.74*margin+.63*b.strand+.6*b.lake+.41*edge+sunny));
+#endif
         model=2;
     }
     else if(layer==2)
@@ -134,8 +147,28 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     {
         float fern=b.ravine*.83+b.cloud*.68+b.inlet*.36+b.forest*.41;
         float broad=b.forest*.39+b.lake*.48+b.ravine*.62;
+#ifdef VS64_ARCHIPELAGO_V2
+        fern*=.78+1.52*woods.y;
+        broad*=.72+.97*woods.x;
+#endif
         density=(fern+broad)*cover*smoothstep(-.6,.4,Noise(p/12,2969))+.31*thicket;
         model=NeighbourRoll(p,12,3542,choose,thicket)*(fern+broad)<fern ? 6 : 7;
+#ifdef VS64_ARCHIPELAGO_V2
+        // Tangled colonies replace some of the smaller rosettes. Follow
+        // stream banks, humid glades and the sheltered side of the strand.
+        float damp=saturate(b.forest+.86*b.lake+b.ravine+.56*b.strand+.45*b.cloud);
+        float colony=smoothstep(.04,.5,Noise(p/24,9860)+.39*Noise(p/7,9861));
+        float leaves=damp*colony*saturate(.32+.65*jungle+.44*edge+.34*cover);
+        density=max(density,.84*leaves);
+        if(choose<.86*leaves)
+        {
+            model=Monstera;
+            // Separated pigment families avoid muddy colors in transition.
+            bool ruby=Noise(p/77,9862)+.24*Noise(p/19,9863)>.24;
+            float hue=saturate(.5+.69*Noise(p/17,9864)+.31*(tint-.5));
+            tint=(ruby?.51:0)+.48*hue;
+        }
+#endif
     }
     else if(layer==4)
     {
@@ -195,12 +228,21 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         float patch=smoothstep(-.4,.13,Noise(p/28,3262));
         density=warm*(thicket*.38+.17*b.strand+.14*b.forest+.15*b.lake)*(.14+.86*patch);
         float grove=NeighbourRoll(p,21,3548,choose,.58*thicket);
+#ifdef VS64_ARCHIPELAGO_V2
+        // Small sunlit orchards on the dry side, bananas beneath palms.
+        float orchard=saturate(.93*b.dry+.69*woods.z*b.forest);
+        density+=.34*warm*orchard*patch*cover;
+        grove=lerp(grove,1.,orchard*.8)-.24*woods.x*b.forest;
+#endif
         model=grove<.44+.19*edge+.09*cover ? 20 : grove<.87-.11*cover ? 21 : 22;
     }
     else if(layer==9)
     {
         density=thicket*(.28+.55*clearing)+.18*cover*(b.strand+b.inlet);
         model=NeighbourRoll(p,10,3550,choose,thicket)<.65 ? 23 : 24;
+#ifdef VS64_ARCHIPELAGO_V2
+        density+=.35*woods.y*b.forest*cover;
+#endif
     }
     else if(layer==10)
     {
@@ -220,6 +262,18 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         density=thicket*.26*smoothstep(-.55,.24,Noise(p/7,3282));
         model=27;
     }
+#ifdef VS64_ARCHIPELAGO_V2
+    // Keep open country clear of scattered saplings. Riparian cover and
+    // the occasional flowering bank give a player landmarks to navigate by.
+    float grove=smoothstep(.015,.51,max(cover,edge));
+    if(layer!=5 && layer!=6)
+        density*=1-(edge-gallery)*(layer==4 ? .67 : 1.);
+    if(layer==3 || layer==8 || layer==9 || layer==11)
+        density*=max(grove,b.lake);
+    if(plane<=seaLevel && elevation<10 && layer!=6)
+        density*=1-.95*OutcropBelt(p)*(1-smoothstep(6,10,elevation));
+    if(layer==6 && b.beach<.1) density*=lerp(.25,1.,grove);
+#endif
     if(layer!=10)
     {
         // Small ferns, loose stone and runners encroach on the trail fringe.
@@ -229,6 +283,18 @@ void CSMain(uint3 id : SV_DispatchThreadID)
             density*=1-smoothstep(.32,layer==2 ? 1.04 : layer>=3 ? 1.1 : .72,length(slope));
     }
     if (Random(cell,salt+2)>=density) return;
+    uint formBase=0;
+#ifdef VS64_ARCHIPELAGO_V2
+    // Shuffle each world-space triplet independently. At most ceil(side/3)+1
+    // instances of one form fit in a row, even across the negative axes.
+    int groupX=(cell.x>=0?cell.x:cell.x-2)/3;
+    uint shuffle=Hash(asuint(groupX)^Hash(asuint(cell.y))^worldSeed^salt);
+    uint form=(uint(cell.x-3*groupX)+(shuffle%3))%3;
+    formBase=FormStride*form;
+    if(model==2 && form==2) tint=.41+.59*tint;
+    if(layer==0 || layer==2 || (layer==3 && model!=Monstera) || layer==9)
+        tint=saturate(.78*tint+.11+.19*woods.z+.09*woods.x-.19*woods.y);
+#endif
     float dist=distance(float3(local.x,h,local.y),origin);
     bool tall=layer==0 || layer==2 || layer==5;
     float end=range*(tall ? .97+.03*Random(cell,salt+3) : .89+.11*Random(cell,salt+3));
@@ -259,6 +325,10 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     plant.root=float3(local.x,ground,local.y);
     plant.scale=(layer==1 || layer>=3 ? .59 : .76)+.52*Random(cell,salt+5);
     if(model==4) plant.scale*=HardwoodScale(cell,jungle);
+#ifdef VS64_ARCHIPELAGO_V2
+    if(model==2) plant.scale*=1.25+.65*Random(cell,salt+16);
+    if(model==Monstera) plant.scale*=1.08+.54*Random(cell,salt+16);
+#endif
     if(model==9 && b.summit>.5) plant.scale*=.52;
     if(model==10) plant.scale*=CliffScale(length(slope),plane>seaLevel);
     if(model==23 || model==24) plant.scale*=.73+.88*Random(cell,salt+11);
@@ -293,7 +363,7 @@ void CSMain(uint3 id : SV_DispatchThreadID)
             uint address=4+36*n;
             nearby.Store4(address,asuint(float4(plant.root-float3(cameraXZ.x,eyeY,cameraXZ.y),plant.scale)));
             nearby.Store4(address+16,asuint(float4(plant.rotation,plant.tint,plant.shade)));
-            nearby.Store(address+32,model);
+            nearby.Store(address+32,formBase+model);
         }
     }
     plants[slot]=plant;
@@ -302,10 +372,11 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     uint card=layers[layer].w;
     if((flags&1) || !card)
     {
-        Emit(model,slot,coverage);
+        Emit(formBase+model,slot,coverage);
         return;
     }
-    card+=model-layers[layer].z;
+    // The third understory card follows the two rosettes (6, 7, 33).
+    card+=model==Monstera ? 2 : model-layers[layer].z;
     if(model==26 && tint<.35) ++card; // Second petal pigment.
     float viewDistance=distance(plant.root,float3(cameraXZ.x,eyeY,cameraXZ.y));
     float scale=clamp(plant.scale,.83,1.7);
@@ -320,12 +391,12 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         proxy ? smoothstep(262,392,metric) : small ? smoothstep(104,163,metric) : smoothstep(155,242,metric);
     if(cardWeight>0)
     {
-        Emit(proxy?proxy:model,slot,coverage*(1-cardWeight));
-        Emit(card,slot,-coverage*cardWeight);
+        Emit(formBase+(proxy?proxy:model),slot,coverage*(1-cardWeight));
+        Emit(formBase+card,slot,-coverage*cardWeight);
     }
     else
     {
-        Emit(model,slot,coverage*(1-coarse));
-        if(proxy) Emit(proxy,slot,-coverage*coarse);
+        Emit(formBase+model,slot,coverage*(1-coarse));
+        if(proxy) Emit(formBase+proxy,slot,-coverage*coarse);
     }
 }

@@ -9,9 +9,10 @@ cbuffer Flora : register(b0)
     float2 cameraXZ; float weatherTime; float eyeY;
     float projectionScale; float detailScale; uint flags; float cullScale;
     uint4 layers[12]; // Grid side, first site, first source and first baked draw.
-    uint4 drawBases[13];
+    uint4 drawBases[14];
     float4 contact[11]; // Feet in terrain space, body height (trailing samples decay).
     float4 motion;
+    float4 geography; // V2 region spacing, min/max radius and land coverage
 };
 struct Plant
 {
@@ -20,4 +21,14 @@ struct Plant
     float2 grade; // Local slope for loose objects and low foliage.
 };
 struct DrawRef { uint slot; float fade; };
-uint DrawBase(uint model) { return drawBases[model/4][model%4]; }
+static const uint FormStride=52;
+static const uint FirstCard=34;
+static const uint Monstera=33;
+// Match FloraModels::Tile. Both passes need the same atlas pitch.
+static const uint SwissCheeseTile=21;
+static const uint AtlasTiles=22;
+uint DrawBase(uint draw)
+{
+    uint model=draw%FormStride;
+    return drawBases[model/4][model%4]+(draw/FormStride)*drawBases[13].w;
+}

@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="archipelago.h" />
+    <ClInclude Include="archipelagoV2.h" />
     <ClInclude Include="windowMode.h" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>

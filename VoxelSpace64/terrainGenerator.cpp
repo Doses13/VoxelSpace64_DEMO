@@ -17,7 +17,7 @@ namespace
     }
 }
 
-VS64::TerrainGenerator::TerrainGenerator(uint32_t seed) : m_seed(seed)
+VS64::TerrainGenerator::TerrainGenerator(uint32_t seed, TerrainShaderSet shaders) : m_shaders(shaders), m_seed(seed)
 {
     auto add=[&](TerrainDetailMaterial material,float tile,float height,float strength,float patch,float coverage,
         DirectX::XMFLOAT4 a,DirectX::XMFLOAT4 b,uint32_t salt) {
@@ -59,8 +59,8 @@ float VS64::TerrainGenerator::getLOD0SampleSpacing() const
 
 void VS64::TerrainGenerator::setDepthGenerator(const TerrainDepthGenerator& g)
 {
-    // Bound all curved chains, including maximum coverage growth, within the
-    // shader's 3x3 regional neighborhood. Warping happens before region lookup.
+    // Classic looks up a 3x3 neighbourhood of chains. V2 reserves a strip of
+    // ocean inside each region and caps the effective radius in IslandAt.
     if (!std::isfinite(g.seaLevel) || !Positive(g.islandSpacing) ||
         !Positive(g.minIslandRadius) || !Positive(g.maxIslandRadius) ||
         g.maxIslandRadius < g.minIslandRadius ||
@@ -77,7 +77,8 @@ void VS64::TerrainGenerator::setDepthGenerator(const TerrainDepthGenerator& g)
         !Positive(g.lakeMaxRadius) || g.lakeMaxRadius<g.lakeMinRadius || !Positive(g.lakeDepth) ||
         !Unit(g.lakeElevationMin) || !Unit(g.lakeElevationMax) || g.lakeElevationMin>=g.lakeElevationMax ||
         !Nonnegative(g.heightSizePower) || g.heightSizePower>4 ||
-        g.chainLength*(.5f+g.chainBend*.12f)+g.maxIslandRadius*g.islandElongation*(1+g.coastDistortion)*2>1.24f*g.islandSpacing)
+        (m_shaders==TerrainShaderSet::Classic &&
+         g.chainLength*(.5f+g.chainBend*.12f)+g.maxIslandRadius*g.islandElongation*(1+g.coastDistortion)*2>1.24f*g.islandSpacing))
         throw std::invalid_argument("Invalid depth settings; chain length and island radii must fit the regional neighborhood.");
     m_depth = g;
     ++m_revision;
@@ -113,6 +114,13 @@ DirectX::XMFLOAT2 VS64::TerrainGenerator::getHeightBounds() const
 {
     float detail=0;
     for (const auto& layer:m_details) detail+=layer.heightStrength;
+    if(m_shaders==TerrainShaderSet::ArchipelagoV2)
+    {
+        // Peak multiplier <= 1 + .59*.52 + .21*.5. The three table
+        // levels, waterfall shelf, hill belt and lowland can also overlap.
+        return {m_depth.seaLevel-m_depth.seaFloorDepth-12-detail,
+                m_depth.seaLevel+1.42f*m_depth.islandHeight+960+detail};
+    }
     return {m_depth.seaLevel-m_depth.seaFloorDepth-m_depth.islandHeight*m_depth.erosionStrength-m_depth.lakeDepth*1.5f-detail-m_depth.detailHeight,
         m_depth.seaLevel+m_depth.islandHeight*(2.5f+m_depth.hills+m_depth.fantasyStrength)+detail+m_depth.detailHeight};
 }

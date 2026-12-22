@@ -124,7 +124,7 @@ namespace VS64
             DirectX::XMFLOAT4X4 shadowMatrix{};
             std::unique_ptr<ezD3D12::Texture2D> atlas, impostors;
             std::unique_ptr<ezD3D12::Buffer> vertices;
-            std::unique_ptr<ezD3D12::GPUBuffer> instances, references, arguments;
+            std::unique_ptr<ezD3D12::GPUBuffer> instances, references, arguments, rigs;
             struct Contact { DirectX::XMFLOAT3 root; float scale; DirectX::XMFLOAT2 rotation; float tint,shade; UINT model; };
             struct Contacts { UINT count; Contact items[512]; };
             std::unique_ptr<ezD3D12::GPUBuffer> nearby;
@@ -135,13 +135,13 @@ namespace VS64
             uint64_t contactRevision=0;
             bool pending=false;
             struct Stem { DirectX::XMFLOAT3 a,b; float radius; };
-            std::array<std::vector<Stem>,33> stems;
-            std::array<D3D12_DRAW_ARGUMENTS,50> models{};
+            std::vector<std::vector<Stem>> stems;
+            std::vector<D3D12_DRAW_ARGUMENTS> models;
             std::array<DirectX::XMUINT4,12> layers{};
-            std::array<UINT,52> drawBases{};
-            explicit FloraResources(ezD3D12::GraphicsContext& graphics);
+            std::array<UINT,56> drawBases{};
+            FloraResources(ezD3D12::GraphicsContext& graphics, bool v2);
         };
-        std::unique_ptr<FloraResources> flora;
+        std::unique_ptr<FloraResources> flora, v2Flora;
         void RenderFlora(FrameResources& frame, const Camera& camera);
         struct FeedbackJob
         {

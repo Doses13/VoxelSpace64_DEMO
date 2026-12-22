@@ -7,11 +7,11 @@ namespace VS64::FloraModels
 {
     // Rows are model, then elevation. Each row contains a turntable.
     // FloraVS uses the same basis and ordering to select a single cutout.
-    constexpr int FirstCard=33, Views=12, Tilts=5, Resolution=64;
+    constexpr int FirstCard=34, Views=12, Tilts=5, Resolution=64;
     // Group cards by layer, in source-ID order. Flower 26 has a second
     // capture for blue petals immediately after the pink one.
-    constexpr int CardSources[]={0,1,3,4,5,20,21,22,10,2,6,7,23,24,25,26,26};
-    constexpr int BlueCard=16;
+    constexpr int CardSources[]={0,1,3,4,5,20,21,22,10,2,6,7,33,23,24,25,26,26};
+    constexpr int BlueCard=17;
     static_assert(CardSources[BlueCard]==26 && CardSources[BlueCard-1]==26);
     constexpr int CardCount=sizeof(CardSources)/sizeof(int);
     constexpr int SheetWidth=Views*Resolution, SheetHeight=CardCount*Tilts*Resolution;
@@ -26,6 +26,8 @@ namespace VS64::FloraModels
     {
         constexpr int N=2*Resolution;
         const auto* verts=mesh.vertices.data()+start;
+        // Pack forms across the sheet to keep both axes under 16,384.
+        const int stride=int(sheet.size()/SheetHeight);
         float low=0,high=0;
         for(size_t i=0;i<count;i++)
         {
@@ -84,6 +86,7 @@ namespace VS64::FloraModels
                     // Match the photographed petal treatment in FloraVS/PS.
                     if(tx/Side==Petal)
                         sample=(card==BlueCard ? P{.19f,.65f,1.85f} : P{1.57f,.22f,.81f})*sample.x;
+                    if(tx/Side==SwissCheese) sample=P{1,1,1}*sample.y;
                     color[j]=sample*tri->data.y;
                 }
             }
@@ -100,7 +103,7 @@ namespace VS64::FloraModels
                 if(!hits) continue;
                 auto channel=[&](float f){return uint32_t(std::min(255.f,f/hits+.5f));};
                 int row=(card*Tilts+tilt)*Resolution+y/2;
-                sheet[row*SheetWidth+view*Resolution+x/2]=channel(rgb.x)|(channel(rgb.y)<<8)|
+                sheet[row*stride+mesh.form*SheetWidth+view*Resolution+x/2]=channel(rgb.x)|(channel(rgb.y)<<8)|
                     (channel(rgb.z)<<16)|(uint32_t(hits*255/4)<<24);
             }
         }

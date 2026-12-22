@@ -107,8 +107,11 @@ float ColumnSurface(float2 unwrapped,out uint lod,out float distanceFromOrigin,o
             float density=columnColors[NonUniformResourceIndex(lod)].SampleLevel(columnLinear,GeneratedUV(unwrapped,lod),0).a;
             // Only the horizon uses the terrain representation. Preserve
             // individual tree silhouettes throughout the mesh/card overlap.
+            // Invert the V2 crown encoding before blending with the cards.
+            if(columnGenerated&128) density+=3*max(0,density-.5);
             canopy=density*smoothstep(1400,1750,length(delta));
             height+=32*canopy;
+            canopy=saturate(canopy);
         }
         return height;
     }

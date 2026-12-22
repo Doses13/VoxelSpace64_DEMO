@@ -27,8 +27,10 @@ namespace VS64
             float radius;
             XMFLOAT3 light;
             UINT lighting;
+            float cloudBase;
+            float padding[3];
         };
-        static_assert(sizeof(SkyConstants)==528);
+        static_assert(sizeof(SkyConstants)==544);
     }
 
     Renderer::AtmosphereResources::AtmosphereResources(GraphicsContext& g)
@@ -96,14 +98,16 @@ namespace VS64
         c.offset={float(space.offsetX),float(space.offsetZ)};
         c.viewport={float(g.GetWidth()),float(g.GetHeight())};
         c.sea=t.m_generator->getDepthGenerator().seaLevel;
+        c.cloudBase=t.m_generator->getShaderSet()==TerrainShaderSet::ArchipelagoV2 ? 3550.f : 2700.f;
         c.lodRadius=t.m_lod0Radius;
         c.lodOrigin=space.localOrigin;
         c.distanceLimit=t.m_maxRenderDistance>0 ? t.m_maxRenderDistance : camera.farPlane;
         c.count=UINT(it->levels.size());
-        if (t.m_flora && flora && flora->shadow && flora->shadowSource.lock()==t.m_generator)
+        const auto& population=t.m_generator->getShaderSet()==TerrainShaderSet::ArchipelagoV2 ? v2Flora : flora;
+        if (t.m_flora && population && population->shadow && population->shadowSource.lock()==t.m_generator)
         {
             c.shadowEnabled=1;
-            c.shadow=flora->shadowMatrix;
+            c.shadow=population->shadowMatrix;
         }
         std::array<const Texture2D*,15> heights,clearances,stages;
         stages.fill(generatedZero.get());
@@ -140,7 +144,7 @@ namespace VS64
         g.BindTexture(1,*a.color);
         g.BindTexture(2,*a.depth);
         g.BindTexture(3,c.lighting ? *a.clouds : *generatedColor);
-        g.BindTexture(4,c.shadowEnabled ? *flora->shadow : *generatedZero);
+        g.BindTexture(4,c.shadowEnabled ? *population->shadow : *generatedZero);
         g.BindTextures(5,heights);
         g.BindTextures(6,clearances);
         g.BindTextures(7,stages);
